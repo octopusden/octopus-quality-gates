@@ -1,6 +1,8 @@
 # One violation per path, each named by the path itself; test/expected.txt lists what must fire.
 openapi: 3.2.0
 info: {title: bad, version: "1"}
+# An empty list means the server "/": paths are still checked.
+servers: []
 paths:
   /auth/me:
     get:
@@ -131,6 +133,55 @@ paths:
   /widgets-wrong-server:
     servers: [{url: "https://host/api/v1"}]
     get:
+      responses:
+        "200": {description: ok}
+  # Problem Details that forbid the errorCode member.
+  /rest/api/4/closed-problems:
+    get:
+      responses:
+        "404":
+          description: no room for errorCode
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  status: {type: integer}
+                  detail: {type: string}
+  /rest/api/3/numeric-error-codes:
+    get:
+      responses:
+        "404":
+          description: errorCode is not a string
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  errorCode: {type: integer}
+                  errorMessage: {type: string}
+  # The operation-level server overrides the path.
+  /rest/api/3/operation-server:
+    get:
+      servers: [{url: /internal}]
+      responses:
+        "200": {description: ok}
+  # Every server is checked, not only the first.
+  /second-server:
+    servers: [{url: /rest/api/3}, {url: /other}]
+    get:
+      responses:
+        "200": {description: ok}
+  /rest/api/3/post-only-no-body/search:
+    post:
+      responses:
+        "200": {description: ok}
+        "400": {$ref: "#/components/responses/QueryError"}
+  /rest/api/3/options-no-accept-query/search:
+    post: *complete
+    query: *complete
+    options:
       responses:
         "200": {description: ok}
 components:

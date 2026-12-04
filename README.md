@@ -39,6 +39,10 @@ It is a prototype and is not part of the plugin:
 npx --yes @stoplight/spectral-cli@6.17.1 lint --ruleset rest-api-lint/octopus-rest.spectral.yaml openapi.json
 ```
 
+Spectral exits non-zero only on `error` findings by default, and most rules are `warn`. To fail a
+build on guideline violations, add `--fail-severity=warn`; `info` findings are suggestions.
+Spectral 6.17.1 needs Node 22 or later.
+
 `rest-api-lint/test/test.sh` checks the ruleset against its fixtures.
 
 ## History

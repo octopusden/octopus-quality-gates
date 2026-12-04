@@ -1,19 +1,22 @@
-// 1.1: the URL a path is served at (server URL + path key) starts with /rest/api/{n}.
-// Path-level servers override root servers; a server variable takes its default.
-// ponytail: operation-level servers are ignored; check them if a service uses them.
+// 1.1: the URL an operation is served at (server URL + path key) starts with /rest/api/{n}.
+// Operation servers override path servers, which override root servers; an empty or missing
+// list means "/". A server variable takes its default.
+// ponytail: other enum values of a variable and relative URLs against the document's own location
+// are not resolved; add them if a service's spec relies on either.
+const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace', 'query'];
+const pick = (...lists) => lists.find((l) => l?.length) ?? [{ url: '/' }];
+
 export default function basePath(doc) {
   const results = [];
   for (const [key, item] of Object.entries(doc.paths ?? {})) {
     if (!key.startsWith('/')) continue;
-    const servers = item?.servers ?? doc.servers ?? [{ url: '/' }];
-    for (const server of servers) {
+    const ops = METHODS.filter((m) => item?.[m]).map((m) => item[m]);
+    const lists = ops.length ? ops.map((op) => pick(op.servers, item.servers, doc.servers)) : [pick(item?.servers, doc.servers)];
+    const bad = lists.flat().map((server) => {
       const url = server.url.replace(/\{([^}]+)\}/g, (m, v) => server.variables?.[v]?.default ?? m);
-      const base = new URL(url, 'http://host/').pathname.replace(/\/$/, '');
-      if (!/^\/rest\/api\/\d+(\/|$)/.test(base + key)) {
-        results.push({ message: `${base + key} is not under /rest/api/{api-version}`, path: ['paths', key] });
-        break;
-      }
-    }
+      return new URL(url, 'http://host/').pathname.replace(/\/$/, '') + key;
+    }).find((full) => !/^\/rest\/api\/\d+(\/|$)/.test(full));
+    if (bad) results.push({ message: `${bad} is not under /rest/api/{api-version}`, path: ['paths', key] });
   }
   return results;
 }

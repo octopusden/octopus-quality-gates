@@ -2,6 +2,8 @@ openapi: 3.2.0
 info: {title: good, version: "1"}
 paths:
   /rest/api/3/components/{componentName}:
+    parameters:
+      - {name: componentName, in: path, required: true, schema: {type: string}}
     get:
       responses:
         "200":
@@ -13,6 +15,8 @@ paths:
         default: {$ref: "#/components/responses/Error"}
   # A new API: RFC 9457 Problem Details, as springdoc renders Spring's ProblemDetail.
   /rest/api/4/components/{componentName}:
+    parameters:
+      - {name: componentName, in: path, required: true, schema: {type: string}}
     get:
       responses:
         "200": {description: ok}
@@ -75,6 +79,56 @@ paths:
             accept-query: {schema: {type: string}}
         "415": {$ref: "#/components/responses/QueryError"}
     query: *lowercase
+  # Problem Details need not repeat status in the body.
+  /rest/api/4/problems-without-status:
+    get:
+      responses:
+        "200": {description: ok}
+        "404":
+          description: not found
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                required: [type, detail, errorCode]
+                properties:
+                  type: {type: string}
+                  detail: {type: string}
+                  errorCode: {type: string}
+  # An x- member of a path item is not an operation.
+  /rest/api/3/with-extension:
+    get:
+      responses:
+        "200": {description: ok}
+    x-router:
+      responses:
+        "404": {description: router metadata}
+  # An operation-level server supplies the base path.
+  /gadgets:
+    get:
+      servers: [{url: /rest/api/3}]
+      responses:
+        "200": {description: ok}
+  # A 4XX range covers 400 and 415.
+  /rest/api/3/ranges/search:
+    post: &ranges
+      requestBody: {$ref: "#/components/requestBodies/Search"}
+      responses:
+        "200": {$ref: "#/components/responses/SearchOk"}
+        "4XX": {$ref: "#/components/responses/QueryError"}
+    query: *ranges
+  # Casing applies to JSON only.
+  /rest/api/3/uploads:
+    post:
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                file_name: {type: string}
+      responses:
+        "201": {description: created}
 components:
   requestBodies:
     Search:

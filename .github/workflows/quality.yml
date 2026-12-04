@@ -21,9 +21,12 @@ jobs:
       coverage-command: ./gradlew koverXmlReport koverVerify --no-daemon --stacktrace
     secrets: inherit
 
-  # Self-test of the REST API Spectral ruleset (rest-api-lint/); the runner image has Node.
+  # Self-test of the REST API Spectral ruleset (rest-api-lint/).
   rest-api-lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - run: bash rest-api-lint/test/test.sh
