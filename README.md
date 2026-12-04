@@ -27,6 +27,20 @@ plugins {
 }
 ```
 
+## REST API lint
+
+`rest-api-lint/` is a [Spectral](https://github.com/stoplightio/spectral) ruleset that
+checks a service's OpenAPI document against the
+[Octopus REST API Guidelines](https://github.com/octopusden/octopus-base/blob/main/docs/Octopus%20REST%20API%20Guidelines.md).
+It reads the document, not the code, so it applies to any language that can emit one.
+It is a prototype and is not part of the plugin:
+
+```bash
+npx --yes @stoplight/spectral-cli@6.17.1 lint --ruleset rest-api-lint/octopus-rest.spectral.yaml openapi.json
+```
+
+`rest-api-lint/test/test.sh` checks the ruleset against its fixtures.
+
 ## History
 
 Until 3.2.0 the plugin lived in [octopus-base](https://github.com/octopusden/octopus-base)
