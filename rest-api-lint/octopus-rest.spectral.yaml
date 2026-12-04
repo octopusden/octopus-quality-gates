@@ -31,7 +31,7 @@ rules:
         notMatch: "/[A-Za-z0-9_-]*[a-rt-z]/\\{"
 
   octopus-error-body:
-    description: "1.7: error responses document an {error: {code, message}} body"
+    description: "1.7: error responses document a Problem Details or {errorCode, errorMessage} body"
     severity: warn
     given: $.paths[?(@property.match(/^\//))][?(@property != 'head')].responses[?(@property.match(/^([45]|default$)/))]
     then:
@@ -50,13 +50,14 @@ rules:
                       - required: [properties]
                         properties:
                           properties:
-                            required: [error]
-                            properties:
-                              error:
-                                required: [properties]
-                                properties:
-                                  properties:
-                                    required: [code, message]
+                            required: [errorCode, errorMessage]
+                      # RFC 9457 Problem Details.
+                      # ponytail: errorCode is not required here, since Spring's ProblemDetail
+                      # documents extension members only as a map; check it once services declare it.
+                      - required: [properties]
+                        properties:
+                          properties:
+                            required: [status, detail]
                       # ponytail: composed bodies are skipped, not checked; resolve them if they hide violations
                       - required: [oneOf]
                       - required: [anyOf]

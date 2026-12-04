@@ -5,7 +5,7 @@ octopus-plural-collection paths./rest/api/3/user/{id}
 octopus-camel-case-properties components.schemas.Component.properties.component_owner
 octopus-camel-case-properties paths./rest/api/3/inline-snake-cases.get.responses.200.content.application/json.schema.properties.inline_snake
 octopus-error-body paths./rest/api/3/error-without-wrappers.get.responses.404.content.application/json.schema.properties
-octopus-error-body paths./rest/api/3/error-as-strings.get.responses.500.content.application/json.schema.properties.error
+octopus-error-body paths./rest/api/3/nested-error.get.responses.500.content.application/json.schema.properties
 octopus-error-body paths./rest/api/3/default-errors.get.responses.default.content.application/json.schema.properties
 octopus-error-body paths./rest/api/3/undocumented-errors.get.responses.404
 octopus-query-has-post paths./rest/api/3/query-only/search

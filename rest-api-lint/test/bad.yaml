@@ -32,17 +32,21 @@ paths:
                 type: object
                 properties:
                   message: {type: string}
-  /rest/api/3/error-as-strings:
+  /rest/api/3/nested-error:
     get:
       responses:
         "500":
-          description: error is a string
+          description: "the nested {error: {code, message}} shape"
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  error: {type: string}
+                  error:
+                    type: object
+                    properties:
+                      code: {type: integer}
+                      message: {type: string}
   /rest/api/3/default-errors:
     get:
       responses:
@@ -146,11 +150,8 @@ components:
           schema:
             type: object
             properties:
-              error:
-                type: object
-                properties:
-                  code: {type: integer}
-                  message: {type: string}
+              errorCode: {type: string}
+              errorMessage: {type: string}
     SearchOk:
       description: ok
       headers:

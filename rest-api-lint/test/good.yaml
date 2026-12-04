@@ -11,6 +11,24 @@ paths:
               schema: {$ref: "#/components/schemas/Component"}
         "404": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
+  # A new API: RFC 9457 Problem Details, as springdoc renders Spring's ProblemDetail.
+  /rest/api/4/components/{componentName}:
+    get:
+      responses:
+        "200": {description: ok}
+        "404":
+          description: not found
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type: {type: string, format: uri}
+                  title: {type: string}
+                  status: {type: integer}
+                  detail: {type: string}
+                  instance: {type: string, format: uri}
+                  properties: {type: object, additionalProperties: {}}
   /rest/api/3/artifacts/search:
     post: &search
       requestBody: {$ref: "#/components/requestBodies/Search"}
@@ -90,8 +108,5 @@ components:
     ErrorResponse:
       type: object
       properties:
-        error:
-          type: object
-          properties:
-            code: {type: integer}
-            message: {type: string}
+        errorCode: {type: string, enum: [NOT_FOUND, ALREADY_EXISTS]}
+        errorMessage: {type: string}
