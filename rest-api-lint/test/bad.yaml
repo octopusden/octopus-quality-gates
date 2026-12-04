@@ -161,6 +161,18 @@ paths:
                 properties:
                   errorCode: {type: integer}
                   errorMessage: {type: string}
+  /rest/api/4/numeric-problem-codes:
+    get:
+      responses:
+        "404":
+          description: open Problem Details, but errorCode is declared non-string
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  detail: {type: string}
+                  errorCode: {type: integer}
   # The operation-level server overrides the path.
   /rest/api/3/operation-server:
     get:

@@ -19,6 +19,8 @@ octopus-base-path warn paths./widgets-wrong-server
 octopus-error-body warn paths./rest/api/4/closed-problems.get.responses.404.content.application/problem+json.schema.properties
 octopus-error-body warn paths./rest/api/3/numeric-error-codes.get.responses.404.content.application/json.schema.properties
 octopus-error-body warn paths./rest/api/3/numeric-error-codes.get.responses.404.content.application/json.schema.properties.errorCode.type
+octopus-error-body warn paths./rest/api/4/numeric-problem-codes.get.responses.404.content.application/problem+json.schema.properties
+octopus-error-body warn paths./rest/api/4/numeric-problem-codes.get.responses.404.content.application/problem+json.schema.properties.errorCode.type
 octopus-base-path warn paths./rest/api/3/operation-server
 octopus-base-path warn paths./second-server
 octopus-search-offer-query info paths./rest/api/3/post-only-no-body/search

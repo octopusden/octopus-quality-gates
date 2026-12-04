@@ -116,6 +116,7 @@ paths:
       responses:
         "200": {$ref: "#/components/responses/SearchOk"}
         "4XX": {$ref: "#/components/responses/QueryError"}
+        x-note: {description: extension members of Responses are not responses}
     query: *ranges
   # Casing applies to JSON only.
   /rest/api/3/uploads:

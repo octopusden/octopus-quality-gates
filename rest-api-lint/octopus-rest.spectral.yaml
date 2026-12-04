@@ -62,12 +62,13 @@ rules:
                         properties:
                           properties:
                             required: [detail]
+                            # A declared errorCode is a string, whether or not other members are open.
+                            properties:
+                              errorCode: {properties: {type: {const: string}}}
                         anyOf:
                           - properties:
                               properties:
                                 required: [errorCode]
-                                properties:
-                                  errorCode: {properties: {type: {const: string}}}
                           - not:
                               required: [additionalProperties]
                               properties:
@@ -127,10 +128,11 @@ rules:
     description: "2.1: an endpoint serving QUERY sends Accept-Query on its QUERY, POST and OPTIONS responses"
     message: "2.1: an endpoint serving QUERY sends Accept-Query on its QUERY, POST and OPTIONS responses"
     severity: warn
+    # Status codes, ranges and default; not x- extension members.
     given:
-      - "#QueryPathItem.query.responses[*]"
-      - "#QueryPathItem.post.responses[*]"
-      - "#QueryPathItem.options.responses[*]"
+      - "#QueryPathItem.query.responses[?(!@property.match(/^x-/))]"
+      - "#QueryPathItem.post.responses[?(!@property.match(/^x-/))]"
+      - "#QueryPathItem.options.responses[?(!@property.match(/^x-/))]"
     then:
       function: schema
       functionOptions:
