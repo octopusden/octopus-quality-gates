@@ -1,0 +1,174 @@
+openapi: 3.2.0
+info: {title: good, version: "1"}
+paths:
+  /rest/api/3/components/{componentName}:
+    parameters:
+      - {name: componentName, in: path, required: true, schema: {type: string}}
+    get:
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Component"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  # A new API: RFC 9457 Problem Details, as springdoc renders Spring's ProblemDetail.
+  /rest/api/4/components/{componentName}:
+    parameters:
+      - {name: componentName, in: path, required: true, schema: {type: string}}
+    get:
+      responses:
+        "200": {description: ok}
+        "404":
+          description: not found
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type: {type: string, format: uri}
+                  title: {type: string}
+                  status: {type: integer}
+                  detail: {type: string}
+                  instance: {type: string, format: uri}
+                  properties: {type: object, additionalProperties: {}}
+  /rest/api/3/artifacts/search:
+    post: &search
+      requestBody: {$ref: "#/components/requestBodies/Search"}
+      responses:
+        "200": {$ref: "#/components/responses/SearchOk"}
+        "400": {$ref: "#/components/responses/QueryError"}
+        "415": {$ref: "#/components/responses/QueryError"}
+        "422": {$ref: "#/components/responses/QueryError"}
+    query: *search
+  /rest/api/3/artifacts/conflicts:
+    get:
+      responses:
+        "409":
+          description: composed bodies are not inspected
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: "#/components/schemas/ErrorResponse"}
+                  - {$ref: "#/components/schemas/Component"}
+  /rest/api/3:
+    get:
+      responses:
+        "200": {description: the version root itself}
+  # The server supplies the base path.
+  /widgets:
+    servers:
+      - url: "https://{host}/rest/api/{version}"
+        variables:
+          host: {default: example.com}
+          version: {default: "3"}
+    get:
+      responses:
+        "200": {description: ok}
+  x-note: {query: supported}
+  # Header names are case-insensitive.
+  /rest/api/3/lowercase-header/search:
+    post: &lowercase
+      requestBody: {$ref: "#/components/requestBodies/Search"}
+      responses:
+        "200":
+          description: ok
+          headers:
+            accept-query: {schema: {type: string}}
+        "415": {$ref: "#/components/responses/QueryError"}
+    query: *lowercase
+  # Problem Details need not repeat status in the body.
+  /rest/api/4/problems-without-status:
+    get:
+      responses:
+        "200": {description: ok}
+        "404":
+          description: not found
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                required: [type, detail, errorCode]
+                properties:
+                  type: {type: string}
+                  detail: {type: string}
+                  errorCode: {type: string}
+  # An x- member of a path item is not an operation.
+  /rest/api/3/with-extension:
+    get:
+      responses:
+        "200": {description: ok}
+    x-router:
+      responses:
+        "404": {description: router metadata}
+  # An operation-level server supplies the base path.
+  /gadgets:
+    get:
+      servers: [{url: /rest/api/3}]
+      responses:
+        "200": {description: ok}
+  # A 4XX range covers 400 and 415.
+  /rest/api/3/ranges/search:
+    post: &ranges
+      requestBody: {$ref: "#/components/requestBodies/Search"}
+      responses:
+        "200": {$ref: "#/components/responses/SearchOk"}
+        "4XX": {$ref: "#/components/responses/QueryError"}
+        x-note: {description: extension members of Responses are not responses}
+        # Accept-Query is not required where a proxy or crash may answer.
+        "503": &serverError
+          description: unavailable
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: *serverError
+    query: *ranges
+  # Casing applies to JSON only.
+  /rest/api/3/uploads:
+    post:
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                file_name: {type: string}
+      responses:
+        "201": {description: created}
+components:
+  requestBodies:
+    Search:
+      required: true
+      content:
+        application/json:
+          schema: {type: object}
+  responses:
+    Error:
+      description: error
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/ErrorResponse"}
+    QueryError:
+      description: query error
+      headers:
+        Accept-Query: {schema: {type: string}}
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/ErrorResponse"}
+    SearchOk:
+      description: ok
+      headers:
+        Accept-Query: {schema: {type: string}}
+  schemas:
+    Component:
+      type: object
+      properties:
+        componentOwner: {type: string}
+        releasesInDefaultBranch: {type: boolean}
+    ErrorResponse:
+      type: object
+      properties:
+        errorCode: {type: string, enum: [NOT_FOUND, ALREADY_EXISTS]}
+        errorMessage: {type: string}

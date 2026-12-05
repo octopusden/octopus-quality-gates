@@ -1,0 +1,148 @@
+# Spectral ruleset for the Octopus REST API Guidelines:
+# https://github.com/octopusden/octopus-base/blob/main/docs/Octopus%20REST%20API%20Guidelines.md
+# Each rule names the guideline section it checks. Run against a service's OpenAPI document:
+#   npx @stoplight/spectral-cli@6.17.1 lint --ruleset octopus-rest.spectral.yaml openapi.json
+functions: [basePath]
+aliases:
+  # Paths Object keys that are paths, not x- extensions.
+  PathItem:
+    - $.paths[?(@property.match(/^\//))]
+  QueryPathItem:
+    - $.paths[?(@property.match(/^\//) && @ && @.query)]
+  # The search-path regex is repeated in octopus-search-offer-query: change both together.
+  SearchPost:
+    - $.paths[?(@property.match(/^\/.*\/(search|query|filter|find|lookup|preview)(-[a-z-]+)?(\/\{[^}]+\})?$/))].post
+rules:
+  octopus-base-path:
+    description: "1.1: paths are served under /rest/api/{api-version}, counting the server URL"
+    message: "1.1: {{error}}"
+    severity: warn
+    given: $
+    then:
+      function: basePath
+
+  octopus-plural-collection:
+    description: "1.4: a segment followed by an {id} names a collection and is plural"
+    message: "{{property}}: the segment before a path parameter should be a plural noun"
+    severity: info
+    given: "#PathItem~"
+    then:
+      function: pattern
+      functionOptions:
+        notMatch: "/[A-Za-z0-9_-]*[a-rt-z]/\\{"
+
+  octopus-error-body:
+    description: "1.7: error responses document a Problem Details or {errorCode, errorMessage} body"
+    severity: warn
+    # Operations other than HEAD, whose responses have no body.
+    given: $.paths[?(@property.match(/^\//))][?(@property.match(/^(get|put|post|delete|options|patch|trace|query)$/))].responses[?(@property.match(/^([45]|default$)/))]
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          required: [content]
+          properties:
+            content:
+              minProperties: 1
+              additionalProperties:
+                required: [schema]
+                properties:
+                  schema:
+                    anyOf:
+                      - required: [properties]
+                        properties:
+                          properties:
+                            required: [errorCode, errorMessage]
+                            properties:
+                              errorCode: {properties: {type: {const: string}}}
+                              errorMessage: {properties: {type: {const: string}}}
+                      # RFC 9457 Problem Details with room for errorCode: declared, or not ruled out.
+                      # ponytail: an undeclared errorCode passes, since Spring's ProblemDetail
+                      # documents extension members only as a map; require it once services declare it.
+                      - required: [properties]
+                        properties:
+                          properties:
+                            required: [detail]
+                            # A declared errorCode is a string, whether or not other members are open.
+                            properties:
+                              errorCode: {properties: {type: {const: string}}}
+                        anyOf:
+                          - properties:
+                              properties:
+                                required: [errorCode]
+                          - not:
+                              required: [additionalProperties]
+                              properties:
+                                additionalProperties: {const: false}
+                      # ponytail: composed bodies are skipped, not checked; resolve them if they hide violations
+                      - required: [oneOf]
+                      - required: [anyOf]
+                      - required: [allOf]
+
+  octopus-camel-case-properties:
+    description: "1.8: JSON field names are camelCase"
+    severity: warn
+    given:
+      - $.components.schemas..properties[*]~
+      - $.paths..content[?(@property.match(/json/))]..properties[*]~
+    then:
+      function: casing
+      functionOptions:
+        type: camel
+
+  octopus-query-has-post:
+    description: "2.1: a path that serves QUERY also serves POST"
+    severity: error
+    given: "#QueryPathItem"
+    then:
+      field: post
+      function: truthy
+
+  octopus-search-offer-query:
+    description: "2.1: a POST search is also offered as QUERY where the service supports it"
+    severity: info
+    # Same search-path regex as the SearchPost alias.
+    given: $.paths[?(@property.match(/^\/.*\/(search|query|filter|find|lookup|preview)(-[a-z-]+)?(\/\{[^}]+\})?$/) && @.post)]
+    then:
+      field: query
+      function: truthy
+
+  octopus-search-contract:
+    description: "2.1: a search (QUERY, the POST beside it, or a POST search) requires a body and documents 400 or 415"
+    severity: warn
+    given:
+      - "#QueryPathItem.query"
+      - "#QueryPathItem.post"
+      - "#SearchPost"
+    then:
+      - field: requestBody.required
+        function: truthy
+      - field: responses
+        function: schema
+        functionOptions:
+          schema:
+            anyOf:
+              - required: ["400"]
+              - required: ["415"]
+              - required: ["4XX"]
+
+  octopus-query-accept-query:
+    description: "2.1: an endpoint serving QUERY sends Accept-Query on its QUERY, POST and OPTIONS 2xx and 4xx responses"
+    message: "2.1: an endpoint serving QUERY sends Accept-Query on its QUERY, POST and OPTIONS 2xx and 4xx responses"
+    severity: warn
+    # 2xx and 4xx (codes and ranges): not 5xx or default, which a proxy may answer, nor x- members.
+    given:
+      - "#QueryPathItem.query.responses[?(@property.match(/^[24]/))]"
+      - "#QueryPathItem.post.responses[?(@property.match(/^[24]/))]"
+      - "#QueryPathItem.options.responses[?(@property.match(/^[24]/))]"
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          required: [headers]
+          properties:
+            headers:
+              # Header names are case-insensitive: some key must match.
+              not:
+                propertyNames:
+                  not: {pattern: "^[Aa][Cc][Cc][Ee][Pp][Tt]-[Qq][Uu][Ee][Rr][Yy]$"}
