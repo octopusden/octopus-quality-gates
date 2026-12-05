@@ -117,6 +117,13 @@ paths:
         "200": {$ref: "#/components/responses/SearchOk"}
         "4XX": {$ref: "#/components/responses/QueryError"}
         x-note: {description: extension members of Responses are not responses}
+        # Accept-Query is not required where a proxy or crash may answer.
+        "503": &serverError
+          description: unavailable
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: *serverError
     query: *ranges
   # Casing applies to JSON only.
   /rest/api/3/uploads:

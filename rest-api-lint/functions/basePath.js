@@ -1,6 +1,6 @@
 // 1.1: the URL an operation is served at (server URL + path key) starts with /rest/api/{n}.
-// Operation servers override path servers, which override root servers; an empty or missing
-// list means "/". A server variable takes its default.
+// Operation servers override path servers, which override root servers. An empty or missing
+// list falls back to the level above, and to "/" at the root. A server variable takes its default.
 // ponytail: other enum values of a variable and relative URLs against the document's own location
 // are not resolved; add them if a service's spec relies on either.
 const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace', 'query'];

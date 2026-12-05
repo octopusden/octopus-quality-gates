@@ -9,6 +9,7 @@ aliases:
     - $.paths[?(@property.match(/^\//))]
   QueryPathItem:
     - $.paths[?(@property.match(/^\//) && @ && @.query)]
+  # The search-path regex is repeated in octopus-search-offer-query: change both together.
   SearchPost:
     - $.paths[?(@property.match(/^\/.*\/(search|query|filter|find|lookup|preview)(-[a-z-]+)?(\/\{[^}]+\})?$/))].post
 rules:
@@ -100,6 +101,7 @@ rules:
   octopus-search-offer-query:
     description: "2.1: a POST search is also offered as QUERY where the service supports it"
     severity: info
+    # Same search-path regex as the SearchPost alias.
     given: $.paths[?(@property.match(/^\/.*\/(search|query|filter|find|lookup|preview)(-[a-z-]+)?(\/\{[^}]+\})?$/) && @.post)]
     then:
       field: query
@@ -125,14 +127,14 @@ rules:
               - required: ["4XX"]
 
   octopus-query-accept-query:
-    description: "2.1: an endpoint serving QUERY sends Accept-Query on its QUERY, POST and OPTIONS responses"
-    message: "2.1: an endpoint serving QUERY sends Accept-Query on its QUERY, POST and OPTIONS responses"
+    description: "2.1: an endpoint serving QUERY sends Accept-Query on its QUERY, POST and OPTIONS 2xx and 4xx responses"
+    message: "2.1: an endpoint serving QUERY sends Accept-Query on its QUERY, POST and OPTIONS 2xx and 4xx responses"
     severity: warn
-    # Status codes, ranges and default; not x- extension members.
+    # 2xx and 4xx (codes and ranges): not 5xx or default, which a proxy may answer, nor x- members.
     given:
-      - "#QueryPathItem.query.responses[?(!@property.match(/^x-/))]"
-      - "#QueryPathItem.post.responses[?(!@property.match(/^x-/))]"
-      - "#QueryPathItem.options.responses[?(!@property.match(/^x-/))]"
+      - "#QueryPathItem.query.responses[?(@property.match(/^[24]/))]"
+      - "#QueryPathItem.post.responses[?(@property.match(/^[24]/))]"
+      - "#QueryPathItem.options.responses[?(@property.match(/^[24]/))]"
     then:
       function: schema
       functionOptions:

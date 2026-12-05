@@ -45,6 +45,19 @@ Spectral 6.17.1 needs Node 22 or later.
 
 `rest-api-lint/test/test.sh` checks the ruleset against its fixtures.
 
+Known limits:
+
+- The QUERY rules need an OpenAPI 3.2 document; a 3.0 or 3.1 one cannot declare QUERY, so
+  only the POST-search rules apply to it.
+- The search detector goes by path name and the plural check by the last letter before
+  `{param}`; both are heuristics and report at `info`.
+- The error-body rule accepts Problem Details or `{errorCode, errorMessage}` without checking
+  which one a given API version must use. Composed bodies (`oneOf`/`anyOf`/`allOf`) are skipped.
+- Not checked: that QUERY and POST share their schemas, the values of `Accept-Query` and
+  `Allow`, server variable values other than the default, and OAS 3.2 `additionalOperations`.
+- Rules skip `x-` keys where a path or a response is expected, but the camelCase check still
+  looks at JSON schemas nested inside `x-` members.
+
 ## History
 
 Until 3.2.0 the plugin lived in [octopus-base](https://github.com/octopusden/octopus-base)
