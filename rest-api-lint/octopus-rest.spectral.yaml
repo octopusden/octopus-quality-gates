@@ -1,7 +1,7 @@
 # Spectral ruleset for the Octopus REST API Guidelines:
 # https://github.com/octopusden/octopus-base/blob/main/docs/Octopus%20REST%20API%20Guidelines.md
 # Each rule names the guideline section it checks. Run against a service's OpenAPI document:
-#   npx @stoplight/spectral-cli@6.17.1 lint --ruleset octopus-rest.spectral.yaml openapi.json
+#   npx --yes --ignore-scripts @stoplight/spectral-cli@6.17.1 lint --ruleset octopus-rest.spectral.yaml openapi.json
 functions: [basePath]
 aliases:
   # Paths Object keys that are paths, not x- extensions.

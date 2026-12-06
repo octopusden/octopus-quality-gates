@@ -36,7 +36,7 @@ It reads the document, not the code, so it applies to any language that can emit
 It is a prototype and is not part of the plugin:
 
 ```bash
-npx --yes @stoplight/spectral-cli@6.17.1 lint --ruleset rest-api-lint/octopus-rest.spectral.yaml openapi.json
+npx --yes --ignore-scripts @stoplight/spectral-cli@6.17.1 lint --ruleset rest-api-lint/octopus-rest.spectral.yaml openapi.json
 ```
 
 Spectral exits non-zero only on `error` findings by default, and most rules are `warn`. To fail a
