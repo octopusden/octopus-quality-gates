@@ -47,6 +47,8 @@ Spectral 6.17.1 needs Node 22 or later.
 
 Known limits:
 
+- The ruleset checks OpenAPI 3 only. On a Swagger 2.0 document Spectral reports
+  `unrecognized-format`; pass `--ignore-unknown-format` to skip such a document instead.
 - The QUERY rules need an OpenAPI 3.2 document; a 3.0 or 3.1 one cannot declare QUERY, so
   only the POST-search rules apply to it.
 - The search detector goes by path name and the plural check by the last letter before

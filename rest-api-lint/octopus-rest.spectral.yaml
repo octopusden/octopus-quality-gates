@@ -2,6 +2,8 @@
 # https://github.com/octopusden/octopus-base/blob/main/docs/Octopus%20REST%20API%20Guidelines.md
 # Each rule names the guideline section it checks. Run against a service's OpenAPI document:
 #   npx --yes --ignore-scripts @stoplight/spectral-cli@6.17.1 lint --ruleset octopus-rest.spectral.yaml openapi.json
+# OpenAPI 3 only: the rules read servers and content, which Swagger 2.0 does not have.
+formats: [oas3]
 functions: [basePath]
 aliases:
   # Paths Object keys that are paths, not x- extensions.

@@ -1,0 +1,20 @@
+# PUBLIC — self-test of the REST API Spectral ruleset (rest-api-lint/). Called by merge-gate only:
+# it pulls spectral-cli from npm, which the plugin release must not depend on.
+name: REST API lint
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rest-api-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: bash rest-api-lint/test/test.sh

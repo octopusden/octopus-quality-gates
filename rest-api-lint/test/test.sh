@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# good.yaml must lint clean; bad.yaml must produce exactly the findings in expected.txt
-# ("<rule> <severity> <json path>" per line, repeats counted), so a rule that stops firing,
-# fires elsewhere, fires twice or changes severity fails.
+# good.yaml and swagger2.yaml must lint clean; bad.yaml must produce exactly the findings in
+# expected.txt ("<rule> <severity> <json path>" per line, repeats counted), so a rule that stops
+# firing, fires elsewhere, fires twice or changes severity fails.
 set -euo pipefail
 cd "$(dirname "$0")"
-spectral=(npx --yes @stoplight/spectral-cli@6.17.1 lint --ruleset ../octopus-rest.spectral.yaml --fail-severity=hint)
+spectral=(npx --yes --ignore-scripts @stoplight/spectral-cli@6.17.1 lint --ruleset ../octopus-rest.spectral.yaml --fail-severity=hint)
 
 "${spectral[@]}" good.yaml
+# Without the flag Spectral reports unrecognized-format, which is the intended default.
+"${spectral[@]}" --ignore-unknown-format swagger2.yaml
 
 out=$(mktemp)
 trap 'rm -f "$out"' EXIT
