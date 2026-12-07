@@ -22,9 +22,12 @@ jobs:
     uses: ./.github/workflows/security.yml
     secrets: inherit
 
+  rest-api-lint:
+    uses: ./.github/workflows/rest-api-lint.yml
+
   gate-merge:
     name: gate/merge
-    needs: [ build, quality, security ]
+    needs: [ build, quality, security, rest-api-lint ]
     if: always()
     runs-on: ubuntu-latest
     steps:

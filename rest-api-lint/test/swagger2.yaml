@@ -1,0 +1,20 @@
+# Swagger 2.0 is out of scope: the rules read OpenAPI 3 structure (servers, content), so no rule
+# may fire on this compliant 2.0 document (test.sh lints it with --ignore-unknown-format).
+swagger: "2.0"
+info: { title: swagger2, version: "1" }
+basePath: /rest/api/1
+paths:
+  /components/{id}:
+    get:
+      parameters:
+        - { name: id, in: path, required: true, type: string }
+      responses:
+        "200": { description: ok }
+        "404":
+          description: not found
+          schema:
+            type: object
+            required: [errorCode, errorMessage]
+            properties:
+              errorCode: { type: string }
+              errorMessage: { type: string }

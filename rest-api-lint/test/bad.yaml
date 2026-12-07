@@ -1,0 +1,226 @@
+# One violation per path, each named by the path itself; test/expected.txt lists what must fire.
+openapi: 3.2.0
+info: {title: bad, version: "1"}
+# An empty list means the server "/": paths are still checked.
+servers: []
+paths:
+  /auth/me:
+    get:
+      responses:
+        "200": {description: ok}
+  /rest/api/3/user/{id}:
+    get:
+      responses:
+        "200": {description: ok}
+  /rest/api/3/inline-snake-cases:
+    get:
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  inline_snake: {type: string}
+  /rest/api/3/error-without-wrappers:
+    get:
+      responses:
+        "404":
+          description: no error wrapper
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: {type: string}
+  /rest/api/3/nested-error:
+    get:
+      responses:
+        "500":
+          description: "the nested {error: {code, message}} shape"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code: {type: integer}
+                      message: {type: string}
+  /rest/api/3/default-errors:
+    get:
+      responses:
+        default:
+          description: default response without wrapper
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: {type: string}
+  /rest/api/3/query-only/search:
+    query: &complete
+      requestBody: {$ref: "#/components/requestBodies/Search"}
+      responses:
+        "200": {$ref: "#/components/responses/SearchOk"}
+        "400": {$ref: "#/components/responses/QueryError"}
+        "415": {$ref: "#/components/responses/QueryError"}
+        "422": {$ref: "#/components/responses/QueryError"}
+  /rest/api/3/post-only/find-by-artifacts:
+    post: *complete
+  /rest/api/3/no-required-body/search:
+    post: *complete
+    query:
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        "200": {$ref: "#/components/responses/SearchOk"}
+        "400": {$ref: "#/components/responses/QueryError"}
+        "415": {$ref: "#/components/responses/QueryError"}
+        "422": {$ref: "#/components/responses/QueryError"}
+  /rest/api/3/no-400-or-415/search:
+    post: *complete
+    query:
+      requestBody: {$ref: "#/components/requestBodies/Search"}
+      responses:
+        "200": {$ref: "#/components/responses/SearchOk"}
+        "422": {$ref: "#/components/responses/QueryError"}
+  # Compliant: 415 alone covers a bad Content-Type, and 422 is only preferred. Must not fire.
+  /rest/api/3/only-415/search:
+    post: *complete
+    query:
+      requestBody: {$ref: "#/components/requestBodies/Search"}
+      responses:
+        "200": {$ref: "#/components/responses/SearchOk"}
+        "415": {$ref: "#/components/responses/QueryError"}
+  /rest/api/3/post-no-400-or-415/search:
+    query: *complete
+    post:
+      requestBody: {$ref: "#/components/requestBodies/Search"}
+      responses:
+        "200": {$ref: "#/components/responses/SearchOk"}
+        "422": {$ref: "#/components/responses/QueryError"}
+  /rest/api/3/post-no-accept-query/search:
+    query: *complete
+    post:
+      requestBody: {$ref: "#/components/requestBodies/Search"}
+      responses:
+        "200": {description: ok}
+        "400": {$ref: "#/components/responses/QueryError"}
+  /rest/api/3/no-accept-query/search:
+    post: *complete
+    query:
+      requestBody: {$ref: "#/components/requestBodies/Search"}
+      responses:
+        "200": {description: ok}
+        "400": {$ref: "#/components/responses/QueryError"}
+        "415": {$ref: "#/components/responses/QueryError"}
+        "422": {$ref: "#/components/responses/QueryError"}
+  # Not named like a search: the contract still applies to a POST that sits beside a QUERY.
+  /rest/api/3/artifacts:
+    query: *complete
+    post:
+      responses:
+        "200": {$ref: "#/components/responses/SearchOk"}
+  /rest/api/3/undocumented-errors:
+    get:
+      responses:
+        "404": {description: no body}
+  /widgets-wrong-server:
+    servers: [{url: "https://host/api/v1"}]
+    get:
+      responses:
+        "200": {description: ok}
+  # Problem Details that forbid the errorCode member.
+  /rest/api/4/closed-problems:
+    get:
+      responses:
+        "404":
+          description: no room for errorCode
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  status: {type: integer}
+                  detail: {type: string}
+  /rest/api/3/numeric-error-codes:
+    get:
+      responses:
+        "404":
+          description: errorCode is not a string
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  errorCode: {type: integer}
+                  errorMessage: {type: string}
+  /rest/api/4/numeric-problem-codes:
+    get:
+      responses:
+        "404":
+          description: open Problem Details, but errorCode is declared non-string
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  detail: {type: string}
+                  errorCode: {type: integer}
+  # The operation-level server overrides the path.
+  /rest/api/3/operation-server:
+    get:
+      servers: [{url: /internal}]
+      responses:
+        "200": {description: ok}
+  # Every server is checked, not only the first.
+  /second-server:
+    servers: [{url: /rest/api/3}, {url: /other}]
+    get:
+      responses:
+        "200": {description: ok}
+  /rest/api/3/post-only-no-body/search:
+    post:
+      responses:
+        "200": {description: ok}
+        "400": {$ref: "#/components/responses/QueryError"}
+  /rest/api/3/options-no-accept-query/search:
+    post: *complete
+    query: *complete
+    options:
+      responses:
+        "200": {description: ok}
+components:
+  requestBodies:
+    Search:
+      required: true
+      content:
+        application/json:
+          schema: {type: object}
+  responses:
+    QueryError:
+      description: query error
+      headers:
+        Accept-Query: {schema: {type: string}}
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              errorCode: {type: string}
+              errorMessage: {type: string}
+    SearchOk:
+      description: ok
+      headers:
+        Accept-Query: {schema: {type: string}}
+  schemas:
+    Component:
+      type: object
+      properties:
+        component_owner: {type: string}
