@@ -45,6 +45,38 @@ Spectral 6.17.1 needs Node 22 or later.
 
 `rest-api-lint/test/test.sh` checks the ruleset against its fixtures.
 
+Lint the document as the service itself serves it, or a copy committed to its repository. Fetched
+through a gateway, a service with `server.forward-headers-strategy: framework` puts the gateway's
+route prefix into `servers[].url`, and every path fails the base-path rule.
+
+### Using it in a service
+
+A service extends the ruleset from a raw URL pinned to a commit, which loads `functions/` next to
+it. Existing violations are switched off one by one with `overrides`, so the gate is `warn` from
+day one and only new violations fail it. Track the overridden items as debt and delete each
+override when its item is fixed.
+
+```yaml
+# .spectral.yaml
+extends:
+  - https://raw.githubusercontent.com/octopusden/octopus-quality-gates/<commit>/rest-api-lint/octopus-rest.spectral.yaml
+overrides:
+  - files:
+      - "docs/openapi.json#/components/schemas/LegacyError/properties"
+    rules:
+      octopus-error-body: "off"
+```
+
+In the fragment, write `/` inside a key as `~1` and `{`, `}` as `%7B`, `%7D`
+(`#/paths/~1rest~1api~11~1users~1%7Bid%7D`). A fragment that matches nothing is ignored silently.
+
+```bash
+npx --yes --ignore-scripts @stoplight/spectral-cli@6.17.1 lint --ruleset .spectral.yaml --fail-severity=warn docs/openapi.json
+```
+
+Every run fetches the ruleset from raw.githubusercontent.com, so the lint fails when that host
+does not answer.
+
 Known limits:
 
 - The ruleset checks OpenAPI 3 only. On a Swagger 2.0 document Spectral reports
@@ -59,6 +91,14 @@ Known limits:
   `Allow`, server variable values other than the default, and OAS 3.2 `additionalOperations`.
 - Rules skip `x-` keys where a path or a response is expected, but the camelCase check still
   looks at JSON schemas nested inside `x-` members.
+- The lint reads the documented responses, not the real ones. springdoc copies
+  `@RestControllerAdvice` statuses onto every operation and leaves out statuses a handler returns
+  through `ResponseEntity`; a wrong runtime status needs a MockMvc test.
+- The error-body rule checks which properties are declared, not that they are `required`.
+- A resource addressed by a query parameter (`?sshUrl=`) is not checked against 1.4.
+- Under `paths` the camelCase check reads only media types whose name contains `json`, so an
+  inline schema under `*/*` is not checked; a `$ref`'d one is, through `components.schemas`.
+- A finding on a `$ref`'d schema is reported once, at the schema, without the responses using it.
 
 ## History
 

@@ -25,7 +25,8 @@ rules:
 
   octopus-plural-collection:
     description: "1.4: a segment followed by an {id} names a collection and is plural"
-    message: "{{property}}: the segment before a path parameter should be a plural noun"
+    # A heuristic: an action segment (find/{key}, migrate-component/{name}) is flagged too.
+    message: "{{property}}: a collection segment before a path parameter should be a plural noun; ignore this for an action segment such as find/{key}"
     severity: info
     given: "#PathItem~"
     then:
