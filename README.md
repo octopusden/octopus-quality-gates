@@ -27,6 +27,75 @@ plugins {
 }
 ```
 
+## Library family versions
+
+For modules released together, enable **alignment** to prevent mixed versions.
+The plugin registers a cacheable [component metadata rule](https://docs.gradle.org/current/userguide/component_metadata_rules.html)
+in each included project. The rule calls `belongsTo` to put each family on a
+[virtual platform](https://docs.gradle.org/current/userguide/how_to_align_dependency_versions.html)
+named `aligned-platform:<family>:<version>`. Gradle then selects a common version
+during dependency resolution, including for transitive dependencies.
+
+Configure the root build script as follows. All three switches default to `false`.
+
+```kotlin
+octopusQuality {
+    familyVersions {
+        align.set(true)           // Align dependencies across configurations in each project
+        failOnViolation.set(true) // Fail verification if a split remains
+        includeTests.set(true)    // Also verify testRuntimeClasspath separately
+    }
+    excludeProjects(":legacy")    // Skips alignment, verification and coverage for this project
+}
+```
+
+**Check for stale forces before enabling alignment.** A `resolutionStrategy.force`
+on one module can pull the entire family down to the forced version. Review the
+resolved versions after enabling the rule. A regular [BOM import with platform](https://docs.gradle.org/current/userguide/platforms.html),
+such as `implementation(platform("io.netty:netty-bom:4.2.22"))`, can set a version
+floor. A higher request for one module can still leave the family split.
+
+### Verification
+
+`./gradlew verifyFamilyVersions` is the safety net and works with alignment on or
+off. Each project's `check` runs its own gate. The root gate also runs all subproject
+gates. It compares exact selected versions of external modules within each resolvable
+`runtimeClasspath`. Different projects and configurations can use different versions.
+
+By default a split logs a warning and the build stays green. The report lists each
+version with its modules and a `dependencyInsight` command for one module per version.
+Set `failOnViolation` to fail the task and `check`. The gate skips platforms and
+unresolved dependencies.
+
+### Shared family rules
+
+Alignment and verification use the same release groups, corresponding to Maven
+Enforcer `requireSameVersions` groups.
+
+| Family key | Default members |
+| --- | --- |
+| `logback` | `ch.qos.logback:*` |
+| `spring` | Only the `org.springframework:spring-` modules with suffixes `aop`, `aspects`, `beans`, `context`, `context-support`, `core`, `expression`, `instrument`, `jcl`, `jdbc`, `jms`, `messaging`, `orm`, `oxm`, `r2dbc`, `test`, `tx`, `web`, `webflux`, `webmvc`, `websocket` |
+| `netty` | `io.netty:netty-*` except `netty-tcnative*`. The legacy `io.netty:netty` is outside this pattern. |
+| `coroutines` | `org.jetbrains.kotlinx:kotlinx-coroutines-*` |
+| `bouncycastle` | `org.bouncycastle:*-jdk18on` |
+| `jackson` | Jackson 2 under `com.fasterxml.jackson` and its subgroups, excluding `jackson-annotations` because its micro version can differ |
+| `jackson3` | Jackson 3 under `tools.jackson` and its subgroups |
+| `micrometer` | `io.micrometer:micrometer-*` except `micrometer-tracing*`. This also leaves out `context-propagation`. |
+
+Each regex matches the full `group:module`. Use `put` to add or override a rule,
+or `set` to replace the table. For example, inside `familyVersions`:
+
+```kotlin
+families.put("example", """example\.lib:client-.*""")
+families.put("logback", """ch\.qos\.logback:logback-(core|classic)""")
+families.set(families.get() - "spring")
+```
+
+The rule applies only inside builds that apply this plugin and enable alignment.
+It does not change published POMs or Gradle Module Metadata. The gate checks local
+resolution only. Consumers need their own alignment policy.
+
 ## REST API lint
 
 `rest-api-lint/` is a [Spectral](https://github.com/stoplightio/spectral) ruleset that

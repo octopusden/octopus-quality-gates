@@ -3,6 +3,7 @@ package org.octopusden.octopus.quality
 import org.gradle.api.Action
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.SetProperty
+import org.octopusden.octopus.quality.internal.defaultFamilies
 import javax.inject.Inject
 
 open class OctopusQualityExtension
@@ -11,13 +12,14 @@ open class OctopusQualityExtension
         objects: ObjectFactory,
     ) {
         val coverage: CoverageExtension = objects.newInstance(CoverageExtension::class.java)
+        val familyVersions: FamilyVersionsExtension = objects.newInstance(FamilyVersionsExtension::class.java)
         val publication: PublicationExtension = objects.newInstance(PublicationExtension::class.java)
         val kotlin: KotlinExtension = objects.newInstance(KotlinExtension::class.java)
         val java: JavaExtension = objects.newInstance(JavaExtension::class.java)
         val groovy: GroovyExtension = objects.newInstance(GroovyExtension::class.java)
 
         /**
-         * Subprojects to exclude from coverage verification (qualityCoverage), by project path,
+         * Projects to exclude from coverage and family version verification, by project path,
          * e.g. `":a:core"`; only that project is excluded.
          *
          * A bare name (e.g. `"core"`) still matches every project with that name, but is deprecated:
@@ -50,6 +52,8 @@ open class OctopusQualityExtension
 
         fun coverage(action: Action<CoverageExtension>) = action.execute(coverage)
 
+        fun familyVersions(action: Action<FamilyVersionsExtension>) = action.execute(familyVersions)
+
         fun publication(action: Action<PublicationExtension>) = action.execute(publication)
 
         fun kotlin(action: Action<KotlinExtension>) = action.execute(kotlin)
@@ -62,10 +66,24 @@ open class OctopusQualityExtension
             excludedTasks.addAll(*tasks)
         }
 
-        /** Excludes projects from coverage; see [coverageExcludedProjects] for the path and bare-name forms. */
+        /** Excludes projects from coverage, family alignment and version checks. See [coverageExcludedProjects]. */
         fun excludeProjects(vararg projects: String) {
             coverageExcludedProjects.addAll(*projects)
         }
+    }
+
+open class FamilyVersionsExtension
+    @Inject
+    constructor(
+        objects: ObjectFactory,
+    ) {
+        /** Align family members on a virtual platform during dependency resolution. */
+        val align = objects.property(Boolean::class.java).convention(false)
+        val failOnViolation = objects.property(Boolean::class.java).convention(false)
+        val includeTests = objects.property(Boolean::class.java).convention(false)
+
+        /** Family name to full-match regex for group:module. Use put to add or replace a rule. */
+        val families = objects.mapProperty(String::class.java, String::class.java).apply { set(defaultFamilies) }
     }
 
 open class CoverageExtension

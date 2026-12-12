@@ -37,12 +37,17 @@ kover {
                     "org.octopusden.octopus.quality.OctopusQualityPlugin\$*",
                     // Extension classes — constructed via Gradle ObjectFactory, not unit-testable
                     "org.octopusden.octopus.quality.OctopusQualityExtension",
+                    "org.octopusden.octopus.quality.FamilyVersionsExtension",
                     "org.octopusden.octopus.quality.CoverageExtension",
                     "org.octopusden.octopus.quality.PublicationExtension",
                     "org.octopusden.octopus.quality.KotlinExtension",
                     "org.octopusden.octopus.quality.JavaExtension",
                     "org.octopusden.octopus.quality.GroovyExtension",
                     // Internal helpers that touch Gradle Project / task graph / file system
+                    "org.octopusden.octopus.quality.internal.FamilyAlignmentRule",
+                    "org.octopusden.octopus.quality.internal.FamilyVersionCheck",
+                    "org.octopusden.octopus.quality.internal.FamilyVersionGate",
+                    "org.octopusden.octopus.quality.internal.FamilyVersionGate\$*",
                     "org.octopusden.octopus.quality.internal.ConfigExtractor",
                     "org.octopusden.octopus.quality.internal.LanguageDetector",
                     "org.octopusden.octopus.quality.internal.SubprojectConfigurer",

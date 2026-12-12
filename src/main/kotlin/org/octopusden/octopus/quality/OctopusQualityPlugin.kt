@@ -3,6 +3,7 @@ package org.octopusden.octopus.quality
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.octopusden.octopus.quality.internal.CentralPublicationPolicy
+import org.octopusden.octopus.quality.internal.FamilyVersionGate
 import org.octopusden.octopus.quality.internal.LanguageDetector
 import org.octopusden.octopus.quality.internal.PublicationValidator
 import org.octopusden.octopus.quality.internal.SubprojectConfigurer
@@ -109,5 +110,6 @@ class OctopusQualityPlugin : Plugin<Project> {
         // Registered once on the root: unlike validatePublications, which judges each publication
         // on its own, this one judges the SET across the whole build, so it needs a single owner.
         CentralPublicationPolicy.register(project, extension)
+        FamilyVersionGate.register(project, extension)
     }
 }
