@@ -96,11 +96,68 @@ class FamilyVersionsFunctionalTest {
 
     @Test
     fun `a family BOM is neither aligned nor counted with alignment on`() {
-        module("io.netty:netty-bom:4.2.22.1", "io.netty:netty-common:4.2.22", platform = true)
-        fixture(split + "\nimplementation(platform(\"io.netty:netty-bom:4.2.22.1\"))", "familyVersions { align.set(true) }")
+        // The BOM's own version is not a member version: on the platform it would drag netty-common to 4.2.30.
+        module("io.netty:netty-common:4.2.30")
+        module("io.netty:netty-bom:4.2.30", "io.netty:netty-common:4.2.22", platform = true)
+        fixture(
+            split + "\nimplementation(platform(\"io.netty:netty-bom:4.2.30\"))",
+            "familyVersions { align.set(true); failOnViolation.set(true) }",
+        )
         val result = runner().build()
         assertClean(result)
         assertTrue("netty-common-4.2.22.jar" in result.output && "netty-codec-http-4.2.22.jar" in result.output, result.output)
+    }
+
+    @Test
+    fun `an invalid family pattern fails configuration with its key`() {
+        fixture(split, """familyVersions { families.put("broken", "io.netty:(") }""")
+        val result = runner().buildAndFail()
+        assertTrue("broken" in result.output && "io.netty:(" in result.output, result.output)
+    }
+
+    @Test
+    fun `a pom-only aggregator in a family is aligned like any member`() {
+        module("example.lib:one:1")
+        module("example.lib:one:2")
+        module("example.lib:all:1", "example.lib:one:1", pomOnly = true)
+        module("example.lib:all:2", "example.lib:one:2", pomOnly = true)
+        module("example.lib:two:2")
+        fixture(
+            "implementation(\"example.lib:all:1\")\nimplementation(\"example.lib:two:2\")",
+            """familyVersions { align.set(true); failOnViolation.set(true); families.set(mapOf("custom" to "example[.]lib:.+")) }""",
+        )
+        val result = runner().build()
+        assertClean(result)
+        assertTrue("one-2.jar" in result.output && "two-2.jar" in result.output, result.output)
+    }
+
+    @Test
+    fun `an exclusion that matches no project path is reported`() {
+        fixture(split, """familyVersions { excludeProjects("app") }""")
+        val result = runner().build()
+        assertTrue("'app' matches no project path" in result.output, result.output)
+        assertSplit(result)
+    }
+
+    @Test
+    fun `enabled false switches the gate and alignment off`() {
+        fixture(split, "familyVersions { enabled.set(false); align.set(true) }")
+        val result = runner().build()
+        assertEquals(TaskOutcome.SKIPPED, result.task(":app:verifyFamilyVersions")?.outcome, result.output)
+        assertFalse("Mixed versions" in result.output, result.output)
+        assertTrue("netty-common-4.2.21.jar" in result.output, result.output)
+    }
+
+    @Test
+    fun `a classpath that fails to resolve is reported, not fatal, when report-only`() {
+        val conflict =
+            "subprojects { configurations.matching { it.name == \"runtimeClasspath\" }" +
+                ".configureEach { resolutionStrategy.failOnVersionConflict() } }"
+        fixture(split + "\nimplementation(\"io.netty:netty-common:4.2.22\")", rootScript = conflict)
+        val result = runner(":check").build()
+        assertTrue("Family versions not checked on :app:runtimeClasspath" in result.output, result.output)
+        fixture(split + "\nimplementation(\"io.netty:netty-common:4.2.22\")", "familyVersions { failOnViolation.set(true) }", conflict)
+        assertEquals(TaskOutcome.FAILED, runner(":check").buildAndFail().task(":app:verifyFamilyVersions")?.outcome)
     }
 
     @Test
@@ -175,13 +232,13 @@ class FamilyVersionsFunctionalTest {
         expected.forEach { assertTrue(it in result.output, result.output) }
     }
 
-    private fun runner() =
+    private fun runner(vararg tasks: String = arrayOf(":check", ":app:showRuntime")) =
         GradleRunner
             .create()
             .withProjectDir(dir)
             .withPluginClasspath()
             .withGradleVersion("8.9")
-            .withArguments(":check", ":app:showRuntime", "--offline", "--configuration-cache", "--stacktrace")
+            .withArguments(*tasks, "--offline", "--configuration-cache", "--stacktrace")
             .forwardOutput()
 
     private fun fixture(
@@ -228,6 +285,7 @@ class FamilyVersionsFunctionalTest {
         coordinate: String,
         dependency: String? = null,
         platform: Boolean = false,
+        pomOnly: Boolean = false,
     ) {
         val (group, name, version) = coordinate.split(':')
         val folder = dir.resolve("repo/${group.replace('.', '/')}/$name/$version").apply { mkdirs() }
@@ -235,6 +293,8 @@ class FamilyVersionsFunctionalTest {
         val body =
             if (platform) {
                 "<packaging>pom</packaging><dependencyManagement>$deps</dependencyManagement>"
+            } else if (pomOnly) {
+                "<packaging>pom</packaging>$deps"
             } else {
                 JarOutputStream(folder.resolve("$name-$version.jar").outputStream()).close()
                 deps

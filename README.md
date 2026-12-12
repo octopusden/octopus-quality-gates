@@ -35,10 +35,12 @@ in each included project. The rule calls `belongsTo` to put each family on a
 [virtual platform](https://docs.gradle.org/current/userguide/how_to_align_dependency_versions.html)
 named `aligned-platform:<family>:<version>`. Gradle then selects one version of the
 family in every dependency graph it resolves, transitive dependencies included. A
-module that does not exist at that version keeps its own. BOMs that match a family
-pattern stay off the platform.
+module that does not exist at that version keeps its own. BOMs (modules named
+`*-bom`) that match a family pattern stay off the platform.
 
-Configure the root build script as follows. All three switches default to `false`.
+Configure the root build script as follows. `align`, `failOnViolation` and
+`includeTests` default to `false`; `enabled.set(false)` switches the gate and the
+alignment off.
 
 ```kotlin
 octopusQuality {
@@ -65,21 +67,22 @@ version floor: a higher request for one module can still leave the family split.
 off. Each project's `check` runs its own gate. The root gate also runs all subproject
 gates. It compares the selected versions of external modules within each resolvable
 `runtimeClasspath`; different projects and configurations can use different versions.
-A module's own patch release counts as the release it patches: `jackson-core`
+Other configurations, such as Android or Kotlin Multiplatform variants, are not
+checked. A module's own patch release counts as the release it patches: `jackson-core`
 2.18.4.1 next to `jackson-databind` 2.18.4, or `bcprov` 1.85.2 next to `bcpkix` 1.85,
-is not a split.
+is not a split. The same tolerance hides a patch the whole family ships: `bcprov`
+1.78.1 next to `bcpkix` 1.78 is not reported, although `bcpkix` 1.78.1 exists.
+Alignment selects 1.78.1 for both.
 
 By default a split logs a warning and the build stays green. The report lists each
 version with its modules and a `dependencyInsight` command for one module per version.
 Set `failOnViolation` to fail the task and `check`. The gate skips platforms (BOMs)
-and unresolved dependencies.
+and unresolved dependencies. A classpath that fails to resolve is reported as not
+checked, which is a warning unless `failOnViolation` is set.
 
 ### Shared family rules
 
-Alignment and verification use the same families. Logback, Spring Framework,
-Netty, kotlinx-coroutines and Bouncy Castle follow the same-versions groups of a
-Maven Enforcer `requireSameVersions` policy; Jackson 2, Jackson 3 and Micrometer are
-added here.
+Alignment and verification use the same families:
 
 | Family key | Default members |
 | --- | --- |
@@ -111,6 +114,14 @@ Limits:
   resolves dependencies before then (for example during configuration, under
   `evaluationDependsOnChildren()`) is resolved without it; the gate still reports
   the split.
+- The rule is a project-level component rule. With
+  `dependencyResolutionManagement { rulesMode = RulesMode.PREFER_SETTINGS }` Gradle
+  ignores it, and the gate reports the splits it would have prevented. With the
+  default `PREFER_PROJECT`, enabling alignment makes Gradle ignore the component rules
+  declared in settings. `FAIL_ON_PROJECT_RULES` fails the build.
+- A family member that is published only with Gradle Module Metadata as a platform,
+  and is not named `*-bom`, is put on the virtual platform. Leave such a module out
+  of a custom family pattern.
 - Apply the plugin in the root project. Applied again in a subproject, it leaves the
   family settings to the root.
 

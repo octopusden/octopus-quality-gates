@@ -77,6 +77,9 @@ open class FamilyVersionsExtension
     constructor(
         objects: ObjectFactory,
     ) {
+        /** Runs the family gate (report-only unless [failOnViolation]); false switches the gate and alignment off. */
+        val enabled = objects.property(Boolean::class.java).convention(true)
+
         /** Puts each family's modules on a virtual platform, so dependency resolution selects one version per family. */
         val align = objects.property(Boolean::class.java).convention(false)
 
