@@ -64,6 +64,46 @@ class FamilyVersionsFunctionalTest {
     }
 
     @Test
+    fun `aligning one family leaves another family's version alone`() {
+        // jackson-core exists at the version Netty aligns to; only a shared platform would pull it there.
+        module("com.fasterxml.jackson.core:jackson-core:2.18")
+        module("com.fasterxml.jackson.core:jackson-core:4.2.22")
+        fixture(split + "\nimplementation(\"com.fasterxml.jackson.core:jackson-core:2.18\")", "familyVersions { align.set(true) }")
+        val result = runner().build()
+        assertClean(result)
+        assertTrue("netty-common-4.2.22.jar" in result.output && "jackson-core-2.18.jar" in result.output, result.output)
+    }
+
+    @Test
+    fun `coverage exclusions do not switch the family gate off`() {
+        fixture(split, """excludeProjects(":app")""")
+        assertSplit(runner().build())
+    }
+
+    @Test
+    fun `tasks realized early by the root script still see the classpath`() {
+        fixture(split, "familyVersions { failOnViolation.set(true) }", "subprojects { tasks.all { } }")
+        val result = runner().buildAndFail()
+        assertEquals(TaskOutcome.FAILED, result.task(":app:verifyFamilyVersions")?.outcome, result.output)
+        assertSplit(result)
+    }
+
+    @Test
+    fun `the plugin applied in a subproject as well keeps one gate per project`() {
+        fixture(split, appPlugins = "java\n    id(\"org.octopusden.octopus-quality\")")
+        assertSplit(runner().build())
+    }
+
+    @Test
+    fun `a family BOM is neither aligned nor counted with alignment on`() {
+        module("io.netty:netty-bom:4.2.22.1", "io.netty:netty-common:4.2.22", platform = true)
+        fixture(split + "\nimplementation(platform(\"io.netty:netty-bom:4.2.22.1\"))", "familyVersions { align.set(true) }")
+        val result = runner().build()
+        assertClean(result)
+        assertTrue("netty-common-4.2.22.jar" in result.output && "netty-codec-http-4.2.22.jar" in result.output, result.output)
+    }
+
+    @Test
     fun `independent modules are neither aligned nor reported`() {
         val independent =
             listOf(
@@ -82,8 +122,8 @@ class FamilyVersionsFunctionalTest {
     }
 
     @Test
-    fun `excludeProjects skips alignment and detection by path`() {
-        fixture(split, """excludeProjects(":app"); familyVersions { align.set(true) }""")
+    fun `familyVersions excludeProjects skips alignment and detection by path`() {
+        fixture(split, """familyVersions { align.set(true); excludeProjects(":app") }""")
         val result = runner().build()
         assertEquals(TaskOutcome.SKIPPED, result.task(":app:verifyFamilyVersions")?.outcome)
         assertFalse("Mixed versions" in result.output)
@@ -147,6 +187,8 @@ class FamilyVersionsFunctionalTest {
     private fun fixture(
         dependencies: String,
         options: String = "",
+        rootScript: String = "",
+        appPlugins: String = "java",
     ) {
         module("io.netty:netty-codec-http:4.2.22")
         module("io.netty:netty-common:4.2.21")
@@ -164,11 +206,12 @@ class FamilyVersionsFunctionalTest {
                 coverage { enabled.set(false) }
                 $options
             }
+            $rootScript
             """.trimIndent(),
         )
         dir.resolve("app/build.gradle.kts").writeText(
             """
-            plugins { java }
+            plugins { $appPlugins }
             repositories { maven { url = uri("../repo") } }
             dependencies {
                 $dependencies

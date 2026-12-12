@@ -19,7 +19,7 @@ open class OctopusQualityExtension
         val groovy: GroovyExtension = objects.newInstance(GroovyExtension::class.java)
 
         /**
-         * Projects to exclude from coverage and family version verification, by project path,
+         * Subprojects to exclude from coverage verification (qualityCoverage), by project path,
          * e.g. `":a:core"`; only that project is excluded.
          *
          * A bare name (e.g. `"core"`) still matches every project with that name, but is deprecated:
@@ -66,7 +66,7 @@ open class OctopusQualityExtension
             excludedTasks.addAll(*tasks)
         }
 
-        /** Excludes projects from coverage, family alignment and version checks. See [coverageExcludedProjects]. */
+        /** Excludes projects from coverage; see [coverageExcludedProjects] for the path and bare-name forms. */
         fun excludeProjects(vararg projects: String) {
             coverageExcludedProjects.addAll(*projects)
         }
@@ -77,13 +77,24 @@ open class FamilyVersionsExtension
     constructor(
         objects: ObjectFactory,
     ) {
-        /** Align family members on a virtual platform during dependency resolution. */
+        /** Puts each family's modules on a virtual platform, so dependency resolution selects one version per family. */
         val align = objects.property(Boolean::class.java).convention(false)
+
+        /** Fails `verifyFamilyVersions` (and `check`) on a mixed family; by default it only warns. */
         val failOnViolation = objects.property(Boolean::class.java).convention(false)
+
+        /** Also verifies `testRuntimeClasspath`, as a classpath of its own. */
         val includeTests = objects.property(Boolean::class.java).convention(false)
 
-        /** Family name to full-match regex for group:module. Use put to add or replace a rule. */
+        /** Family key to a full-match regex for `group:module`. Use put to add or replace a rule. */
         val families = objects.mapProperty(String::class.java, String::class.java).apply { set(defaultFamilies) }
+
+        /** Projects, by path (e.g. `":legacy"`), left out of both alignment and verification. */
+        val excludedProjects = objects.setProperty(String::class.java)
+
+        fun excludeProjects(vararg paths: String) {
+            excludedProjects.addAll(*paths)
+        }
     }
 
 open class CoverageExtension

@@ -1,6 +1,8 @@
 package org.octopusden.octopus.quality.internal
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -38,8 +40,42 @@ class FamilyVersionsTest {
                 "com.fasterxml.jackson.core:jackson-annotations",
                 "io.micrometer:micrometer-tracing-bridge",
                 "io.micrometer:context-propagation",
+                "io.netty:netty-jni-util",
+                "ch.qos.logback:logback-scoped-mdc",
             )
         excluded.forEach { module -> assertTrue(defaultFamilies.values.none { Regex(it).matches(module) }, module) }
+    }
+
+    @Test
+    fun `a module's own patch release is not a split`() {
+        val jackson =
+            mapOf("com.fasterxml.jackson.core:jackson-core" to "2.18.4.1", "com.fasterxml.jackson.core:jackson-databind" to "2.18.4")
+        val bouncycastle = mapOf("org.bouncycastle:bcprov-jdk18on" to "1.85.2", "org.bouncycastle:bcpkix-jdk18on" to "1.85")
+        assertEquals(emptyList<String>(), familyFindings(jackson + bouncycastle, defaultFamilies, ":app:runtimeClasspath"))
+    }
+
+    @Test
+    fun `different patch releases are a split`() {
+        listOf("2.18.5", "2.18.5.1").forEach { other ->
+            val modules =
+                mapOf("com.fasterxml.jackson.core:jackson-core" to other, "com.fasterxml.jackson.core:jackson-databind" to "2.18.4")
+            assertEquals(1, familyFindings(modules, defaultFamilies, ":app:runtimeClasspath").size, other)
+        }
+    }
+
+    @Test
+    fun `with alignment on the advice names the pins that defeat it`() {
+        val modules = mapOf("example.lib:a" to "1", "example.lib:b" to "2")
+        val report = familyFindings(modules, mapOf("custom" to """example\.lib:.*"""), ":runtimeClasspath", aligned = true).single()
+        assertFalse("align.set(true)" in report, report)
+        listOf("force", "strictly", "enforcedPlatform").forEach { assertTrue(it in report, report) }
+    }
+
+    @Test
+    fun `family entries are validated`() {
+        validateFamilies(defaultFamilies)
+        assertThrows(IllegalArgumentException::class.java) { validateFamilies(mapOf("a:b" to "x:y")) }
+        assertThrows(IllegalArgumentException::class.java) { validateFamilies(mapOf("ok" to "x:(y")) }
     }
 
     @Test

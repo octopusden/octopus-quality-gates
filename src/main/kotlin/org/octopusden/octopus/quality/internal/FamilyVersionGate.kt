@@ -13,6 +13,9 @@ internal object FamilyVersionGate {
         root: Project,
         extension: OctopusQualityExtension,
     ) {
+        // Applied again in a subproject: the gates of the enclosing build already cover it.
+        if (TASK_NAME in root.tasks.names) return
+
         val gates =
             root.allprojects.associateWith { project ->
                 val gate =
@@ -31,49 +34,44 @@ internal object FamilyVersionGate {
         root.afterEvaluate {
             val options = extension.familyVersions
             val families = options.families.get()
-            val excluded = extension.coverageExcludedProjects.get()
+            validateFamilies(families)
+            val excluded = options.excludedProjects.get()
+            val aligned = options.align.get() && families.isNotEmpty()
             gates.forEach { (project, gate) ->
-                if (isProjectExcluded(project.path, project.name, excluded)) {
+                if (project.path in excluded) {
                     gate.configure { it.setEnabled(false) }
-                } else {
-                    if (options.align.get() && families.isNotEmpty()) {
-                        project.dependencies.components.all(FamilyAlignmentRule::class.java) {
-                            it.params(LinkedHashMap(families))
-                        }
+                    return@forEach
+                }
+                if (aligned) {
+                    project.dependencies.components.all(FamilyAlignmentRule::class.java) {
+                        it.params(LinkedHashMap(families))
                     }
-                    gate.configure { task ->
-                        addFindings(task, project, families, "runtimeClasspath")
-                        if (options.includeTests.get()) {
-                            addFindings(task, project, families, "testRuntimeClasspath")
-                        }
-                    }
+                }
+                val classpaths = listOfNotNull("runtimeClasspath", "testRuntimeClasspath".takeIf { options.includeTests.get() })
+                gate.configure { task ->
+                    // Looked up when the findings are read, not here: a task realized early (subprojects { tasks.all {} })
+                    // runs this action before the subproject has applied the plugin that creates its classpaths.
+                    task.findings.addAll(project.provider { classpaths.flatMap { findings(project, families, it, aligned) } })
                 }
             }
         }
     }
 
-    private fun addFindings(
-        task: FamilyVersionCheck,
+    private fun findings(
         project: Project,
         families: Map<String, String>,
         name: String,
-    ) {
-        val configuration = project.configurations.findByName(name) ?: return
-        if (!configuration.isCanBeResolved) return
-
-        val path = project.absoluteProjectPath(name)
-        val resolution = configuration.incoming.resolutionResult
+        aligned: Boolean,
+    ): List<String> {
+        val configuration = project.configurations.findByName(name) ?: return emptyList()
+        if (!configuration.isCanBeResolved) return emptyList()
         // Gradle snapshots the provider's string values for the configuration cache.
-        task.findings.addAll(
-            project.provider {
-                val modules =
-                    resolution.allComponents
-                        .filter { it.variants.any { variant -> !isPlatform(variant) } }
-                        .mapNotNull { it.id as? ModuleComponentIdentifier }
-                        .associate { "${it.group}:${it.module}" to it.version }
-                familyFindings(modules, families, path)
-            },
-        )
+        val modules =
+            configuration.incoming.resolutionResult.allComponents
+                .filter { it.variants.none(::isPlatform) }
+                .mapNotNull { it.id as? ModuleComponentIdentifier }
+                .associate { "${it.group}:${it.module}" to it.version }
+        return familyFindings(modules, families, project.absoluteProjectPath(name), aligned)
     }
 
     private fun isPlatform(variant: ResolvedVariantResult): Boolean {

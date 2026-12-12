@@ -7,14 +7,14 @@ private data class Family(
 
 private val builtIns =
     mapOf(
-        "logback" to Family("""ch\.qos\.logback:.+"""),
+        "logback" to Family("""ch\.qos\.logback:logback-(?:access|classic|core)"""),
         "spring" to
             Family(
                 """org\.springframework:spring-(?:aop|aspects|beans|context|context-support|core|expression|instrument|""" +
                     "jcl|jdbc|jms|messaging|orm|oxm|r2dbc|test|tx|web|webflux|webmvc|websocket)",
                 "org.springframework:spring-framework-bom",
             ),
-        "netty" to Family("""io\.netty:netty-(?!tcnative).+""", "io.netty:netty-bom"),
+        "netty" to Family("""io\.netty:netty-(?:all|buffer|codec.*|common|handler.*|resolver.*|transport.*)""", "io.netty:netty-bom"),
         "coroutines" to Family("""org\.jetbrains\.kotlinx:kotlinx-coroutines-.+""", "org.jetbrains.kotlinx:kotlinx-coroutines-bom"),
         "bouncycastle" to Family("""org\.bouncycastle:.+-jdk18on"""),
         "jackson" to
@@ -28,15 +28,44 @@ private val builtIns =
 
 internal val defaultFamilies = builtIns.mapValues { it.value.pattern }
 
+private val familyKey = Regex("""[A-Za-z0-9._-]+""")
+
+/** Fails at configuration time on a family key that cannot name a platform, or on an invalid regex. */
+internal fun validateFamilies(families: Map<String, String>) {
+    families.forEach { (name, pattern) ->
+        require(familyKey.matches(name)) { "octopusQuality.familyVersions: family key '$name' must match ${familyKey.pattern}" }
+        try {
+            Regex(pattern)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException("octopusQuality.familyVersions: family '$name' has an invalid regex: ${e.message}", e)
+        }
+    }
+}
+
+/**
+ * The release a version belongs to. A module's own patch release (jackson-databind 2.18.4.1 next to the
+ * family's 2.18.4, bcprov 1.85.2 next to 1.85) is published for that module alone, so it counts as the
+ * release it patches.
+ */
+private fun release(
+    version: String,
+    versions: Set<String>,
+): String =
+    versions.firstOrNull { base ->
+        base.contains('.') && version.startsWith("$base.") && version.substring(base.length + 1).all(Char::isDigit)
+    } ?: version
+
 internal fun familyFindings(
     modules: Map<String, String>,
     families: Map<String, String>,
     classpath: String,
+    aligned: Boolean = false,
 ): List<String> =
     families.mapNotNull { (name, pattern) ->
         val matcher = Regex(pattern)
         val versions = modules.keys.filter { matcher.matches(it) }.groupBy { modules.getValue(it) }
-        if (versions.size < 2) return@mapNotNull null
+        val releases = versions.keys.mapTo(HashSet()) { release(it, versions.keys) }
+        if (releases.size < 2) return@mapNotNull null
 
         val task = classpath.substringBeforeLast(':') + ":dependencyInsight"
         val configuration = classpath.substringAfterLast(':')
@@ -48,12 +77,16 @@ internal fun familyFindings(
                 appendLine("  $version: ${sorted.joinToString()}")
                 appendLine("    ./gradlew $task --configuration $configuration --dependency ${sorted.first()}")
             }
-            append("  Enable octopusQuality { familyVersions { align.set(true) } }")
-            append(". ")
-            if (bom == null) {
-                append("If the family publishes a BOM, use platform(...) to set a version floor.")
+            if (aligned) {
+                append("  Alignment is on, so something overrides it: a force, a strictly (or !! in a version catalog) ")
+                append("or an enforcedPlatform pin on a family module, or a module missing at the newer version.")
             } else {
-                append("""Use platform("$bom:<version>") to set a version floor.""")
+                append("  Enable octopusQuality { familyVersions { align.set(true) } }. ")
+                if (bom == null) {
+                    append("If the family publishes a BOM, use platform(...) to set a version floor.")
+                } else {
+                    append("""Use platform("$bom:<version>") to set a version floor.""")
+                }
             }
         }
     }
