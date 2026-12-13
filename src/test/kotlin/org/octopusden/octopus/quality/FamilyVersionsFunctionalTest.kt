@@ -177,6 +177,26 @@ class FamilyVersionsFunctionalTest {
     }
 
     @Test
+    fun `a root with only the plugin warns once per build from the first skipped gate`() {
+        // As in the README: the root applies no base plugin, so it has no check task and no root gate runs.
+        fixture(split, rootPlugins = "")
+        dir.resolve("gradle.properties").writeText("$ENABLED=false\n")
+        val first = runner("check", "-x", "test").build()
+        assertEquals(TaskOutcome.SKIPPED, first.task(":app:verifyFamilyVersions")?.outcome, first.output)
+        assertOffWarning(first, "by Gradle property $ENABLED=false")
+        val again = runner("check", "-x", "test").build()
+        assertTrue("Reusing configuration cache" in again.output, again.output)
+        assertOffWarning(again, "by Gradle property $ENABLED=false")
+        assertOffWarning(runner(":app:check", "-x", "test").build(), "by Gradle property $ENABLED=false")
+    }
+
+    @Test
+    fun `the build script setting wins in the warning when the property is false too`() {
+        fixture(split, "familyVersions { enabled.set(false) }")
+        assertOffWarning(runner(":check", "-P$ENABLED=false").build(), "in the build script (familyVersions.enabled)")
+    }
+
+    @Test
     fun `an explicit DSL value wins over the property`() {
         fixture(split, "familyVersions { enabled.set(true) }")
         val result = runner(":check", ":app:showRuntime", "-P$ENABLED=false").build()
@@ -372,6 +392,7 @@ class FamilyVersionsFunctionalTest {
         rootScript: String = "",
         appPlugins: String = "java",
         appSource: Boolean = false,
+        rootPlugins: String = "base",
     ) {
         if (appSource) {
             dir.resolve("app/src/main/java/App.java").apply { parentFile.mkdirs() }.writeText("class App {}")
@@ -385,7 +406,7 @@ class FamilyVersionsFunctionalTest {
         dir.resolve("build.gradle.kts").writeText(
             """
             plugins {
-                base
+                $rootPlugins
                 id("org.octopusden.octopus-quality")
             }
             octopusQuality {

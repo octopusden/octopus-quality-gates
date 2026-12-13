@@ -7,11 +7,27 @@ import org.gradle.api.artifacts.component.ModuleComponentSelector
 import org.gradle.api.artifacts.result.ResolvedVariantResult
 import org.gradle.api.artifacts.result.UnresolvedDependencyResult
 import org.gradle.api.attributes.Category
+import org.gradle.api.logging.Logger
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
 import org.octopusden.octopus.quality.FamilyVersionsExtension.Companion.ENABLED_PROPERTY
 import org.octopusden.octopus.quality.OctopusQualityExtension
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal object FamilyVersionGate {
     private const val TASK_NAME = "verifyFamilyVersions"
+
+    /** Logs the "disabled" warning once per build, from whichever gate is skipped first. */
+    internal abstract class OffWarning : BuildService<BuildServiceParameters.None> {
+        private val done = AtomicBoolean()
+
+        fun warn(
+            logger: Logger,
+            message: String,
+        ) {
+            if (done.compareAndSet(false, true)) logger.warn(message)
+        }
+    }
 
     fun register(
         root: Project,
@@ -40,23 +56,22 @@ internal object FamilyVersionGate {
             if (!options.enabled.get()) {
                 // A stale property on a build agent must not switch the gate off silently.
                 val how =
-                    if (root.providers.gradleProperty(ENABLED_PROPERTY).orNull == "false") {
+                    if (options.enabledFromProperty) {
                         "by Gradle property $ENABLED_PROPERTY=false (-P, gradle.properties or ORG_GRADLE_PROJECT_)"
                     } else {
                         "in the build script (familyVersions.enabled)"
                     }
                 val message = "octopusQuality: Family version check and alignment are disabled $how"
-                // Warned when the root gate is skipped, not here: a configuration cache hit does not run this block.
-                gates.forEach { (project, gate) ->
-                    if (project == root) {
-                        gate.configure {
-                            it.onlyIf("family versions disabled") { task ->
-                                task.logger.warn(message)
-                                false
-                            }
+                // Warned by the first gate skipped, not here: a configuration cache hit does not run this block, and
+                // the root gate is not always in the task graph (a root without a check task, `:app:check`).
+                val once = root.gradle.sharedServices.registerIfAbsent("octopusQualityFamilyOffWarning", OffWarning::class.java) {}
+                gates.values.forEach { gate ->
+                    gate.configure {
+                        it.usesService(once)
+                        it.onlyIf("family versions disabled") { task ->
+                            once.get().warn(task.logger, message)
+                            false
                         }
-                    } else {
-                        gate.configure { it.setEnabled(false) }
                     }
                 }
                 return@afterEvaluate

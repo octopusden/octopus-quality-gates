@@ -81,8 +81,10 @@ A classpath with a dependency that does not resolve (a missing module, a version
 conflict under `failOnVersionConflict()`) is reported as not checked, with the
 cause; that is a warning unless `failOnViolation` is set. A project with no Kotlin,
 Java or Groovy sources (as the language detector finds them: `.kt` under `src/*/kotlin`,
-`.java` or `.kt` under `src/*/java`, `.groovy` or `.java` under `src/*/groovy`), such as a root that applies `java` only to share conventions and declares no
-repositories, is exempt: its unresolved classpath is logged at info level and not reported.
+`.java` or `.kt` under `src/*/java`, `.groovy` or `.java` under `src/*/groovy`),
+such as a root that applies `java` only to share conventions and declares no
+repositories, is exempt: its unresolved classpath is logged at info level and not
+reported.
 
 ### Turning it off
 
@@ -99,9 +101,11 @@ The Gradle property (from `-P`, `gradle.properties` or `ORG_GRADLE_PROJECT_`) se
 default of `enabled` for the whole build; there is no per-project property. A value
 set in the build script wins over it. The property is checked only when the build
 script does not set `enabled`; then any value other than `true` or `false` fails the
-build. While the gate is off, by either route, the build logs one warning when the
-root `verifyFamilyVersions` is skipped, also on a configuration cache hit:
-`Family version check and alignment are disabled ...`.
+build. While the gate is off, by either route, the first `verifyFamilyVersions` task
+skipped in a build logs one warning, also on a configuration cache hit:
+`Family version check and alignment are disabled ...`, naming the build script or the
+property. A build that runs no gate logs no warning: `-x verifyFamilyVersions`,
+`--dry-run`, or another `onlyIf` that skips the gate first also skips the warning.
 
 Each line below is one row of the table; use the ones you need. Kotlin DSL:
 

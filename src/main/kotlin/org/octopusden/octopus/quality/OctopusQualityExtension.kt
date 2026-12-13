@@ -92,10 +92,16 @@ open class FamilyVersionsExtension
                 providers
                     .gradleProperty(ENABLED_PROPERTY)
                     .map {
+                        // Only reached when the build script did not set enabled: the warning names the property then.
+                        enabledFromProperty = true
                         it.toBooleanStrictOrNull()
                             ?: throw GradleException("Gradle property $ENABLED_PROPERTY must be 'true' or 'false', got '$it'")
                     }.orElse(true),
             )
+
+        /** True once [enabled] has taken its value from the Gradle property rather than the build script. */
+        internal var enabledFromProperty = false
+            private set
 
         /** Puts each family's modules on a virtual platform, so dependency resolution selects one version per family. */
         val align = objects.property(Boolean::class.java).convention(false)
