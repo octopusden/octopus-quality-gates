@@ -27,6 +27,106 @@ plugins {
 }
 ```
 
+## Library family versions
+
+For modules released together, enable **alignment** to prevent mixed versions.
+The plugin registers a cacheable [component metadata rule](https://docs.gradle.org/current/userguide/component_metadata_rules.html)
+in each included project. The rule calls `belongsTo` to put each family on a
+[virtual platform](https://docs.gradle.org/current/userguide/how_to_align_dependency_versions.html)
+named `aligned-platform:<family>:<version>`. Gradle then selects one version of the
+family in every dependency graph it resolves, transitive dependencies included. A
+module that does not exist at that version keeps its own. BOMs (modules named
+`*-bom`) that match a family pattern stay off the platform.
+
+Configure the root build script as follows. `align`, `failOnViolation` and
+`includeTests` default to `false`; `enabled.set(false)` switches the gate and the
+alignment off.
+
+```kotlin
+octopusQuality {
+    familyVersions {
+        align.set(true)            // One version per family in every resolved graph
+        failOnViolation.set(true)  // Fail verification if a split remains
+        includeTests.set(true)     // Also verify testRuntimeClasspath separately
+        excludeProjects(":legacy") // Neither aligned nor verified (by project path)
+    }
+}
+```
+
+**Check for pins before enabling alignment.** A `resolutionStrategy.force`, a
+`strictly` version (`!!` in a version catalog) or an `enforcedPlatform` on one module
+pulls the whole family to that version, so an old pin can silently undo a newer
+version declared elsewhere. Review the resolved versions after enabling the rule.
+A regular [BOM import with platform](https://docs.gradle.org/current/userguide/platforms.html),
+such as `implementation(platform("io.netty:netty-bom:4.1.118.Final"))`, only sets a
+version floor: a higher request for one module can still leave the family split.
+
+### Verification
+
+`./gradlew verifyFamilyVersions` is the safety net and works with alignment on or
+off. Each project's `check` runs its own gate. The root gate also runs all subproject
+gates. It compares the selected versions of external modules within each resolvable
+`runtimeClasspath`; different projects and configurations can use different versions.
+Other configurations, such as Android or Kotlin Multiplatform variants, are not
+checked. A module's own patch release counts as the release it patches: `jackson-core`
+2.18.4.1 next to `jackson-databind` 2.18.4, or `bcprov` 1.85.2 next to `bcpkix` 1.85,
+is not a split. The same tolerance hides a patch the whole family ships: `bcprov`
+1.78.1 next to `bcpkix` 1.78 is not reported, although `bcpkix` 1.78.1 exists.
+Alignment selects 1.78.1 for both.
+
+By default a split logs a warning and the build stays green. The report lists each
+version with its modules and a `dependencyInsight` command for one module per version.
+Set `failOnViolation` to fail the task and `check`. The gate skips platforms (BOMs).
+A classpath with a dependency that does not resolve (a missing module, a version
+conflict under `failOnVersionConflict()`) is reported as not checked, with the
+cause; that is a warning unless `failOnViolation` is set.
+
+### Shared family rules
+
+Alignment and verification use the same families:
+
+| Family key | Default members |
+| --- | --- |
+| `logback` | `ch.qos.logback:logback-access`, `-classic`, `-core` |
+| `spring` | Only the `org.springframework:spring-` modules with suffixes `aop`, `aspects`, `beans`, `context`, `context-support`, `core`, `expression`, `instrument`, `jcl`, `jdbc`, `jms`, `messaging`, `orm`, `oxm`, `r2dbc`, `test`, `tx`, `web`, `webflux`, `webmvc`, `websocket` |
+| `netty` | `io.netty:netty-` `all`, `buffer`, `codec*`, `common`, `handler*`, `resolver*`, `transport*`. Separately versioned modules (`netty-tcnative*`, `netty-jni-util`) and the legacy `io.netty:netty` are outside it. |
+| `coroutines` | `org.jetbrains.kotlinx:kotlinx-coroutines-*` |
+| `bouncycastle` | `org.bouncycastle:*-jdk18on` |
+| `jackson` | Jackson 2 under `com.fasterxml.jackson` and its subgroups, excluding `jackson-annotations` because its version can differ |
+| `jackson3` | Jackson 3 under `tools.jackson` and its subgroups |
+| `micrometer` | `io.micrometer:micrometer-*` except `micrometer-tracing*`. This also leaves out `context-propagation`. |
+
+Each regex matches the full `group:module`; a family key may use letters, digits,
+`.`, `_` and `-`. Use `put` to add or override a rule, or `set` to replace the table.
+For example, inside `familyVersions`:
+
+```kotlin
+families.put("example", """example\.lib:client-.*""")
+families.put("logback", """ch\.qos\.logback:logback-(core|classic)""")
+families.set(families.get() - "spring")
+```
+
+Limits:
+
+- The rule applies only inside builds that apply this plugin and enable alignment.
+  It does not change published POMs or Gradle Module Metadata, and the gate checks
+  local resolution only: consumers need their own alignment policy.
+- The rule is registered after the root build script is evaluated. A project that
+  resolves dependencies before then (for example during configuration, under
+  `evaluationDependsOnChildren()`) is resolved without it; the gate still reports
+  the split.
+- The rule is a project-level component rule. With
+  `dependencyResolutionManagement { rulesMode = RulesMode.PREFER_SETTINGS }` Gradle
+  ignores it, and the gate reports the splits it would have prevented. With the
+  default `PREFER_PROJECT`, enabling alignment makes Gradle ignore the component rules
+  declared in settings. `FAIL_ON_PROJECT_RULES` fails the build.
+- Only BOMs named `*-bom` stay off the virtual platform. A BOM with another name
+  that matches a custom family pattern (`spring-boot-dependencies`,
+  `software.amazon.awssdk:bom`) is put on it, and its own version can pull some
+  members up. Leave such a module out of the pattern.
+- Apply the plugin in the root project. Applied again in a subproject, it leaves the
+  family settings to the root.
+
 ## REST API lint
 
 `rest-api-lint/` is a [Spectral](https://github.com/stoplightio/spectral) ruleset that

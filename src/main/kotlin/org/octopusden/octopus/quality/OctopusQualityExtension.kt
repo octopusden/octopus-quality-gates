@@ -3,6 +3,7 @@ package org.octopusden.octopus.quality
 import org.gradle.api.Action
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.SetProperty
+import org.octopusden.octopus.quality.internal.defaultFamilies
 import javax.inject.Inject
 
 open class OctopusQualityExtension
@@ -11,6 +12,7 @@ open class OctopusQualityExtension
         objects: ObjectFactory,
     ) {
         val coverage: CoverageExtension = objects.newInstance(CoverageExtension::class.java)
+        val familyVersions: FamilyVersionsExtension = objects.newInstance(FamilyVersionsExtension::class.java)
         val publication: PublicationExtension = objects.newInstance(PublicationExtension::class.java)
         val kotlin: KotlinExtension = objects.newInstance(KotlinExtension::class.java)
         val java: JavaExtension = objects.newInstance(JavaExtension::class.java)
@@ -50,6 +52,8 @@ open class OctopusQualityExtension
 
         fun coverage(action: Action<CoverageExtension>) = action.execute(coverage)
 
+        fun familyVersions(action: Action<FamilyVersionsExtension>) = action.execute(familyVersions)
+
         fun publication(action: Action<PublicationExtension>) = action.execute(publication)
 
         fun kotlin(action: Action<KotlinExtension>) = action.execute(kotlin)
@@ -65,6 +69,34 @@ open class OctopusQualityExtension
         /** Excludes projects from coverage; see [coverageExcludedProjects] for the path and bare-name forms. */
         fun excludeProjects(vararg projects: String) {
             coverageExcludedProjects.addAll(*projects)
+        }
+    }
+
+open class FamilyVersionsExtension
+    @Inject
+    constructor(
+        objects: ObjectFactory,
+    ) {
+        /** Runs the family gate (report-only unless [failOnViolation]); false switches the gate and alignment off. */
+        val enabled = objects.property(Boolean::class.java).convention(true)
+
+        /** Puts each family's modules on a virtual platform, so dependency resolution selects one version per family. */
+        val align = objects.property(Boolean::class.java).convention(false)
+
+        /** Fails `verifyFamilyVersions` (and `check`) on a mixed family; by default it only warns. */
+        val failOnViolation = objects.property(Boolean::class.java).convention(false)
+
+        /** Also verifies `testRuntimeClasspath`, as a classpath of its own. */
+        val includeTests = objects.property(Boolean::class.java).convention(false)
+
+        /** Family key to a full-match regex for `group:module`. Use put to add or replace a rule. */
+        val families = objects.mapProperty(String::class.java, String::class.java).apply { set(defaultFamilies) }
+
+        /** Projects, by path (e.g. `":legacy"`), left out of both alignment and verification. */
+        val excludedProjects = objects.setProperty(String::class.java)
+
+        fun excludeProjects(vararg paths: String) {
+            excludedProjects.addAll(*paths)
         }
     }
 
