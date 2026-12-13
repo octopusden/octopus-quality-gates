@@ -266,7 +266,11 @@ class FamilyVersionsFunctionalTest {
         .withProjectDir(dir)
         .withPluginClasspath()
         .withGradleVersion(gradle)
-        .withArguments(*tasks, "--offline", "--configuration-cache", "--stacktrace")
+        .apply {
+            // Another Gradle version gets its own TestKit home: sharing one with the 8.9 daemons of the
+            // other functional tests broke their Kotlin script compilation in CI.
+            if (gradle != "8.9") withTestKitDir(File("build/tmp/test-kit-$gradle").absoluteFile)
+        }.withArguments(*tasks, "--offline", "--configuration-cache", "--stacktrace")
         .forwardOutput()
 
     private fun fixture(
