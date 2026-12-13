@@ -96,7 +96,10 @@ class FamilyVersionsTest {
         assertTrue("1: example.lib:a, example.lib:b" in report)
         assertTrue("./gradlew :dependencyInsight --configuration runtimeClasspath --dependency example.lib:a" in report)
         assertEquals(2, report.lines().count { "dependencyInsight" in it })
-        assertTrue("align.set(true)" in report)
+        // Reads right whether align was never set or switched off on purpose.
+        val hint = "Alignment is off: octopusQuality { familyVersions { align.set(true) } } selects one version per family."
+        assertTrue(hint in report, report)
+        assertFalse("Enable" in report, report)
         assertTrue(report.indexOf("align.set(true)") < report.indexOf("platform("))
     }
 }

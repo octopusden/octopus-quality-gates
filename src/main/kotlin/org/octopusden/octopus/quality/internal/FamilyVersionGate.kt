@@ -7,6 +7,7 @@ import org.gradle.api.artifacts.component.ModuleComponentSelector
 import org.gradle.api.artifacts.result.ResolvedVariantResult
 import org.gradle.api.artifacts.result.UnresolvedDependencyResult
 import org.gradle.api.attributes.Category
+import org.octopusden.octopus.quality.FamilyVersionsExtension.Companion.ENABLED_PROPERTY
 import org.octopusden.octopus.quality.OctopusQualityExtension
 
 internal object FamilyVersionGate {
@@ -37,6 +38,14 @@ internal object FamilyVersionGate {
         root.afterEvaluate {
             val options = extension.familyVersions
             if (!options.enabled.get()) {
+                // A stale property on a build agent must not switch the gate off silently.
+                val how =
+                    if (root.providers.gradleProperty(ENABLED_PROPERTY).orNull == "false") {
+                        "by -P$ENABLED_PROPERTY=false"
+                    } else {
+                        "in the build script (familyVersions.enabled)"
+                    }
+                root.logger.warn("octopusQuality: Family version check and alignment are disabled $how")
                 gates.values.forEach { gate -> gate.configure { it.setEnabled(false) } }
                 return@afterEvaluate
             }
@@ -90,9 +99,9 @@ internal object FamilyVersionGate {
                     .associate { "${it.group}:${it.module}" to it.version } to
                     result.allDependencies.filterIsInstance<UnresolvedDependencyResult>()
             } catch (e: GradleException) {
-                return listOf("Family versions not checked on $path: ${reason(e)}")
+                return notChecked(project, listOf("Family versions not checked on $path: ${reason(e)}"))
             }
-        val notChecked =
+        val failures =
             unresolved
                 .map { dependency ->
                     val selector = dependency.attempted
@@ -100,7 +109,20 @@ internal object FamilyVersionGate {
                     module to dependency.failure
                 }.distinctBy { it.first }
                 .map { (module, failure) -> "Family versions not checked on $path: $module did not resolve: ${reason(failure)}" }
-        return notChecked + familyFindings(modules, families, path, aligned)
+        return notChecked(project, failures) + familyFindings(modules, families, path, aligned)
+    }
+
+    /**
+     * A project without JVM sources (a root that applies `java` only to share conventions, often with no
+     * repositories of its own) has no classpath worth checking: its failure is logged at info, not reported.
+     */
+    private fun notChecked(
+        project: Project,
+        messages: List<String>,
+    ): List<String> {
+        if (messages.isEmpty() || LanguageDetector.hasAnySource(project)) return messages
+        messages.forEach { project.logger.info("${project.displayName} has no JVM sources, so this is not reported: $it") }
+        return emptyList()
     }
 
     private fun reason(failure: Throwable) =

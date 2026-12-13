@@ -39,8 +39,8 @@ module that does not exist at that version keeps its own. BOMs (modules named
 `*-bom`) that match a family pattern stay off the platform.
 
 Configure the root build script as follows. `align`, `failOnViolation` and
-`includeTests` default to `false`; `enabled.set(false)` switches the gate and the
-alignment off.
+`includeTests` default to `false`; `enabled` defaults to `true` (see
+[Turning it off](#turning-it-off)).
 
 ```kotlin
 octopusQuality {
@@ -79,7 +79,54 @@ version with its modules and a `dependencyInsight` command for one module per ve
 Set `failOnViolation` to fail the task and `check`. The gate skips platforms (BOMs).
 A classpath with a dependency that does not resolve (a missing module, a version
 conflict under `failOnVersionConflict()`) is reported as not checked, with the
-cause; that is a warning unless `failOnViolation` is set.
+cause; that is a warning unless `failOnViolation` is set. A project without JVM
+sources of its own (no `.kt`, `.java` or `.groovy` under `src/<sourceSet>/{kotlin,java,groovy}`),
+such as a root that applies `java` only to share conventions and declares no
+repositories, is exempt: its unresolved classpath is logged at info level and not reported.
+
+### Turning it off
+
+| Scope | Setting |
+| --- | --- |
+| Whole build, in the build script | `enabled.set(false)` |
+| Whole build, for one run (no commit) | `-PoctopusQuality.familyVersions.enabled=false` |
+| One project | `excludeProjects(":path")` |
+| One family | remove it from `families` |
+| Report without failing | `failOnViolation.set(false)` (the default) |
+| Check without changing versions | `align.set(false)` (the default) |
+
+The Gradle property sets the default of `enabled` for the whole build; there is no
+per-project property. A value set in the build script wins over it. Any value other
+than `true` or `false` fails the build. While the gate is off, by either route, the
+build logs one warning: `Family version check and alignment are disabled ...`.
+
+Each line below is one row of the table; use the ones you need. Kotlin DSL:
+
+```kotlin
+octopusQuality {
+    familyVersions {
+        enabled.set(false)
+        excludeProjects(":legacy")
+        families.set(families.get() - "spring")
+        failOnViolation.set(false)
+        align.set(false)
+    }
+}
+```
+
+Groovy DSL:
+
+```groovy
+octopusQuality {
+    familyVersions {
+        enabled.set(false)
+        excludeProjects(':legacy')
+        families.set(families.get().findAll { it.key != 'spring' })
+        failOnViolation.set(false)
+        align.set(false)
+    }
+}
+```
 
 ### Shared family rules
 

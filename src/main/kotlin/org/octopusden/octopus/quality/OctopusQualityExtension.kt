@@ -1,7 +1,9 @@
 package org.octopusden.octopus.quality
 
 import org.gradle.api.Action
+import org.gradle.api.GradleException
 import org.gradle.api.model.ObjectFactory
+import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.provider.SetProperty
 import org.octopusden.octopus.quality.internal.defaultFamilies
 import javax.inject.Inject
@@ -76,9 +78,23 @@ open class FamilyVersionsExtension
     @Inject
     constructor(
         objects: ObjectFactory,
+        providers: ProviderFactory,
     ) {
-        /** Runs the family gate (report-only unless [failOnViolation]); false switches the gate and alignment off. */
-        val enabled = objects.property(Boolean::class.java).convention(true)
+        /**
+         * Runs the family gate (report-only unless [failOnViolation]); false switches the gate and alignment off
+         * for the whole build, with one warning. Defaults to the Gradle property [ENABLED_PROPERTY]
+         * (`-PoctopusQuality.familyVersions.enabled=false`), else true; a value set here wins over the property.
+         * A property value other than `true` or `false` fails the build.
+         */
+        val enabled =
+            objects.property(Boolean::class.java).convention(
+                providers
+                    .gradleProperty(ENABLED_PROPERTY)
+                    .map {
+                        it.toBooleanStrictOrNull()
+                            ?: throw GradleException("Gradle property $ENABLED_PROPERTY must be 'true' or 'false', got '$it'")
+                    }.orElse(true),
+            )
 
         /** Puts each family's modules on a virtual platform, so dependency resolution selects one version per family. */
         val align = objects.property(Boolean::class.java).convention(false)
@@ -97,6 +113,11 @@ open class FamilyVersionsExtension
 
         fun excludeProjects(vararg paths: String) {
             excludedProjects.addAll(*paths)
+        }
+
+        companion object {
+            /** Gradle property that sets the default of [enabled] for the whole build. */
+            const val ENABLED_PROPERTY = "octopusQuality.familyVersions.enabled"
         }
     }
 
