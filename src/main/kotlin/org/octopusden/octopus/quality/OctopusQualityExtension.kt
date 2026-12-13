@@ -83,8 +83,9 @@ open class FamilyVersionsExtension
         /**
          * Runs the family gate (report-only unless [failOnViolation]); false switches the gate and alignment off
          * for the whole build, with one warning. Defaults to the Gradle property [ENABLED_PROPERTY]
-         * (`-PoctopusQuality.familyVersions.enabled=false`), else true; a value set here wins over the property.
-         * A property value other than `true` or `false` fails the build.
+         * (`-P`, `gradle.properties` or `ORG_GRADLE_PROJECT_`), else true; a value set here wins over the property.
+         * The property is read, and a value other than `true` or `false` fails the build, only when the build
+         * script does not set this.
          */
         val enabled =
             objects.property(Boolean::class.java).convention(

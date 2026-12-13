@@ -79,9 +79,9 @@ version with its modules and a `dependencyInsight` command for one module per ve
 Set `failOnViolation` to fail the task and `check`. The gate skips platforms (BOMs).
 A classpath with a dependency that does not resolve (a missing module, a version
 conflict under `failOnVersionConflict()`) is reported as not checked, with the
-cause; that is a warning unless `failOnViolation` is set. A project without JVM
-sources of its own (no `.kt`, `.java` or `.groovy` under `src/<sourceSet>/{kotlin,java,groovy}`),
-such as a root that applies `java` only to share conventions and declares no
+cause; that is a warning unless `failOnViolation` is set. A project with no Kotlin,
+Java or Groovy sources (as the language detector finds them: `.kt` under `src/*/kotlin`,
+`.java` or `.kt` under `src/*/java`, `.groovy` or `.java` under `src/*/groovy`), such as a root that applies `java` only to share conventions and declares no
 repositories, is exempt: its unresolved classpath is logged at info level and not reported.
 
 ### Turning it off
@@ -95,10 +95,13 @@ repositories, is exempt: its unresolved classpath is logged at info level and no
 | Report without failing | `failOnViolation.set(false)` (the default) |
 | Check without changing versions | `align.set(false)` (the default) |
 
-The Gradle property sets the default of `enabled` for the whole build; there is no
-per-project property. A value set in the build script wins over it. Any value other
-than `true` or `false` fails the build. While the gate is off, by either route, the
-build logs one warning: `Family version check and alignment are disabled ...`.
+The Gradle property (from `-P`, `gradle.properties` or `ORG_GRADLE_PROJECT_`) sets the
+default of `enabled` for the whole build; there is no per-project property. A value
+set in the build script wins over it. The property is checked only when the build
+script does not set `enabled`; then any value other than `true` or `false` fails the
+build. While the gate is off, by either route, the build logs one warning when the
+root `verifyFamilyVersions` is skipped, also on a configuration cache hit:
+`Family version check and alignment are disabled ...`.
 
 Each line below is one row of the table; use the ones you need. Kotlin DSL:
 

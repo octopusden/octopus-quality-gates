@@ -41,12 +41,24 @@ internal object FamilyVersionGate {
                 // A stale property on a build agent must not switch the gate off silently.
                 val how =
                     if (root.providers.gradleProperty(ENABLED_PROPERTY).orNull == "false") {
-                        "by -P$ENABLED_PROPERTY=false"
+                        "by Gradle property $ENABLED_PROPERTY=false (-P, gradle.properties or ORG_GRADLE_PROJECT_)"
                     } else {
                         "in the build script (familyVersions.enabled)"
                     }
-                root.logger.warn("octopusQuality: Family version check and alignment are disabled $how")
-                gates.values.forEach { gate -> gate.configure { it.setEnabled(false) } }
+                val message = "octopusQuality: Family version check and alignment are disabled $how"
+                // Warned when the root gate is skipped, not here: a configuration cache hit does not run this block.
+                gates.forEach { (project, gate) ->
+                    if (project == root) {
+                        gate.configure {
+                            it.onlyIf("family versions disabled") { task ->
+                                task.logger.warn(message)
+                                false
+                            }
+                        }
+                    } else {
+                        gate.configure { it.setEnabled(false) }
+                    }
+                }
                 return@afterEvaluate
             }
             val families = options.families.get()
@@ -120,6 +132,8 @@ internal object FamilyVersionGate {
         project: Project,
         messages: List<String>,
     ): List<String> {
+        // "Sources" as LanguageDetector defines them: files under src/<sourceSet>/{kotlin,java,groovy}.
+        // A module with only generated sources (e.g. under build/) counts as sourceless.
         if (messages.isEmpty() || LanguageDetector.hasAnySource(project)) return messages
         messages.forEach { project.logger.info("${project.displayName} has no JVM sources, so this is not reported: $it") }
         return emptyList()

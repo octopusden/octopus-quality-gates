@@ -161,7 +161,19 @@ class FamilyVersionsFunctionalTest {
         assertEquals(TaskOutcome.SKIPPED, result.task(":verifyFamilyVersions")?.outcome, result.output)
         assertFalse("Mixed versions" in result.output, result.output)
         assertTrue("netty-common-4.2.21.jar" in result.output, result.output)
-        assertOffWarning(result, "-P$ENABLED=false")
+        assertOffWarning(result, "by Gradle property $ENABLED=false (-P, gradle.properties or ORG_GRADLE_PROJECT_)")
+    }
+
+    @Test
+    fun `the off warning is logged again when the configuration cache is reused`() {
+        fixture(split)
+        dir.resolve("gradle.properties").writeText("$ENABLED=false\n")
+        assertOffWarning(runner().build(), "by Gradle property $ENABLED=false")
+        val again = runner().build()
+        assertTrue("Reusing configuration cache" in again.output, again.output)
+        assertEquals(TaskOutcome.SKIPPED, again.task(":verifyFamilyVersions")?.outcome, again.output)
+        assertEquals(TaskOutcome.SKIPPED, again.task(":app:verifyFamilyVersions")?.outcome, again.output)
+        assertOffWarning(again, "by Gradle property $ENABLED=false")
     }
 
     @Test
