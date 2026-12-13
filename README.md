@@ -76,10 +76,10 @@ Alignment selects 1.78.1 for both.
 
 By default a split logs a warning and the build stays green. The report lists each
 version with its modules and a `dependencyInsight` command for one module per version.
-Set `failOnViolation` to fail the task and `check`. The gate skips platforms (BOMs)
-and unresolved dependencies outside the families. A classpath that fails to
-resolve, or a family module that does not resolve, is reported as not checked,
-which is a warning unless `failOnViolation` is set.
+Set `failOnViolation` to fail the task and `check`. The gate skips platforms (BOMs).
+A classpath with a dependency that does not resolve (a missing module, a version
+conflict under `failOnVersionConflict()`) is reported as not checked, with the
+cause; that is a warning unless `failOnViolation` is set.
 
 ### Shared family rules
 

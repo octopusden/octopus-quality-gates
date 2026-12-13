@@ -168,6 +168,25 @@ class FamilyVersionsFunctionalTest {
     }
 
     @Test
+    fun `an unresolved module outside the families leaves the classpath not checked`() {
+        fixture("runtimeOnly(\"example.lib:missing:9\")")
+        val result = runner(":app:verifyFamilyVersions").build()
+        assertTrue("not checked on :app:runtimeClasspath: example.lib:missing did not resolve" in result.output, result.output)
+    }
+
+    @Test
+    fun `a conflict outside the families fails the gate on Gradle 8_14`() {
+        // Gradle 8.14+ drops the failed module's subtree, which can hide a family split below it.
+        module("example.lib:client:2")
+        val conflict =
+            "subprojects { configurations.matching { it.name == \"runtimeClasspath\" }" +
+                ".configureEach { resolutionStrategy.failOnVersionConflict() } }"
+        fixture(split + "\nimplementation(\"example.lib:client:2\")", "familyVersions { failOnViolation.set(true) }", conflict)
+        val failed = runner(":app:verifyFamilyVersions", gradle = "8.14.4").buildAndFail()
+        assertTrue("example.lib:client did not resolve" in failed.output, failed.output)
+    }
+
+    @Test
     fun `independent modules are neither aligned nor reported`() {
         val independent =
             listOf(

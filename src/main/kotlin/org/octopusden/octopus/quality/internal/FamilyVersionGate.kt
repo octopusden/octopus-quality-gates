@@ -80,7 +80,8 @@ internal object FamilyVersionGate {
         val result = configuration.incoming.resolutionResult
         // Gradle snapshots the provider's string values for the configuration cache.
         // A report-only gate must not turn a green check red; failOnViolation makes these failures.
-        // Up to Gradle 8.13 a failed graph throws; from 8.14 on its modules come back unresolved.
+        // Up to Gradle 8.13 a failed graph throws; from 8.14 on its modules come back unresolved and their subtrees
+        // are missing, which can hide a split. Either way the classpath is not checked.
         val (modules, unresolved) =
             try {
                 result.allComponents
@@ -91,18 +92,22 @@ internal object FamilyVersionGate {
             } catch (e: GradleException) {
                 return listOf("Family versions not checked on $path: ${reason(e)}")
             }
-        val patterns = families.values.map(::Regex)
         val notChecked =
             unresolved
-                .mapNotNull { dependency ->
-                    (dependency.requested as? ModuleComponentSelector)?.let { "${it.group}:${it.module}" to dependency.failure }
-                }.filter { (module, _) -> patterns.any { it.matches(module) } }
-                .distinctBy { it.first }
+                .map { dependency ->
+                    val selector = dependency.attempted
+                    val module = (selector as? ModuleComponentSelector)?.let { "${it.group}:${it.module}" } ?: selector.displayName
+                    module to dependency.failure
+                }.distinctBy { it.first }
                 .map { (module, failure) -> "Family versions not checked on $path: $module did not resolve: ${reason(failure)}" }
         return notChecked + familyFindings(modules, families, path, aligned)
     }
 
-    private fun reason(failure: Throwable) = generateSequence(failure) { it.cause }.mapNotNull { it.message }.distinct().joinToString(": ")
+    private fun reason(failure: Throwable) =
+        generateSequence(failure) { it.cause }
+            .mapNotNull { it.message?.trimEnd('.') }
+            .distinct()
+            .joinToString(": ")
 
     private fun isPlatform(variant: ResolvedVariantResult): Boolean {
         // Resolution results carry desugared (String) attribute values, so the typed Category key does not match.
