@@ -191,9 +191,21 @@ class FamilyVersionsFunctionalTest {
     }
 
     @Test
-    fun `the build script setting wins in the warning when the property is false too`() {
+    fun `with the property false the warning names both possible sources`() {
         fixture(split, "familyVersions { enabled.set(false) }")
-        assertOffWarning(runner(":check", "-P$ENABLED=false").build(), "in the build script (familyVersions.enabled)")
+        assertOffWarning(
+            runner(":check", "-P$ENABLED=false").build(),
+            "in the build script (familyVersions.enabled) or by Gradle property $ENABLED=false " +
+                "(-P, gradle.properties or ORG_GRADLE_PROJECT_)",
+        )
+    }
+
+    @Test
+    fun `a script that reads enabled before switching it off is not blamed on a true property`() {
+        fixture(split, "familyVersions { if (enabled.get()) enabled.set(false) }")
+        val result = runner(":check", "-P$ENABLED=true").build()
+        assertOffWarning(result, "in the build script (familyVersions.enabled)")
+        assertFalse("by Gradle property" in result.output, result.output)
     }
 
     @Test

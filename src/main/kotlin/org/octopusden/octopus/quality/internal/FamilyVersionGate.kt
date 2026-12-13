@@ -54,10 +54,13 @@ internal object FamilyVersionGate {
         root.afterEvaluate {
             val options = extension.familyVersions
             if (!options.enabled.get()) {
-                // A stale property on a build agent must not switch the gate off silently.
+                // A stale property on a build agent must not switch the gate off silently. Gradle cannot tell whether the
+                // build script set enabled, so with the property at false both sources are named. Exact match, as the
+                // strict parser takes only "false".
                 val how =
-                    if (options.enabledFromProperty) {
-                        "by Gradle property $ENABLED_PROPERTY=false (-P, gradle.properties or ORG_GRADLE_PROJECT_)"
+                    if (root.providers.gradleProperty(ENABLED_PROPERTY).orNull == "false") {
+                        "in the build script (familyVersions.enabled) or by Gradle property $ENABLED_PROPERTY=false " +
+                            "(-P, gradle.properties or ORG_GRADLE_PROJECT_)"
                     } else {
                         "in the build script (familyVersions.enabled)"
                     }

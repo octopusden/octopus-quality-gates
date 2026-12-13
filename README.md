@@ -99,12 +99,14 @@ reported.
 
 The Gradle property (from `-P`, `gradle.properties` or `ORG_GRADLE_PROJECT_`) sets the
 default of `enabled` for the whole build; there is no per-project property. A value
-set in the build script wins over it. The property is checked only when the build
-script does not set `enabled`; then any value other than `true` or `false` fails the
-build. While the gate is off, by either route, the first `verifyFamilyVersions` task
-skipped in a build logs one warning, also on a configuration cache hit:
-`Family version check and alignment are disabled ...`, naming the build script or the
-property. A build that runs no gate logs no warning: `-x verifyFamilyVersions`,
+set in the build script wins over it. A property value other than `true` or `false`
+fails the build, unless the build script sets `enabled`. While the gate is off, by either route, the first
+`verifyFamilyVersions` task skipped in a build logs one warning, also on a
+configuration cache hit. With the property at `false` it reads `... disabled in the
+build script (familyVersions.enabled) or by Gradle property
+octopusQuality.familyVersions.enabled=false (-P, gradle.properties or
+ORG_GRADLE_PROJECT_)`; otherwise `... disabled in the build script
+(familyVersions.enabled)`. A build that runs no gate logs no warning: `-x verifyFamilyVersions`,
 `--dry-run`, or another `onlyIf` that skips the gate first also skips the warning.
 
 Each line below is one row of the table; use the ones you need. Kotlin DSL:
