@@ -56,7 +56,7 @@ class FamilyVersionsTest {
 
     @Test
     fun `a qualifier or a dotless base is not a patch release`() {
-        listOf("2.18.4-RC1" to "2.18.4", "3" to "3.1").forEach { (core, databind) ->
+        listOf("2.18.4-RC1" to "2.18.4", "2.18.4.1-SNAPSHOT" to "2.18.4", "3" to "3.1").forEach { (core, databind) ->
             val modules =
                 mapOf("com.fasterxml.jackson.core:jackson-core" to core, "com.fasterxml.jackson.core:jackson-databind" to databind)
             assertEquals(1, familyFindings(modules, defaultFamilies, ":app:runtimeClasspath").size, core)
@@ -77,7 +77,8 @@ class FamilyVersionsTest {
         val modules = mapOf("example.lib:a" to "1", "example.lib:b" to "2")
         val report = familyFindings(modules, mapOf("custom" to """example\.lib:.*"""), ":runtimeClasspath", aligned = true).single()
         assertFalse("align.set(true)" in report, report)
-        listOf("missing at", "rulesMode", "force", "strictly", "enforcedPlatform").forEach { assertTrue(it in report, report) }
+        listOf("missing at the selected version", "first release", "rulesMode", "before the rule", "force", "strictly", "enforcedPlatform")
+            .forEach { assertTrue(it in report, report) }
     }
 
     @Test

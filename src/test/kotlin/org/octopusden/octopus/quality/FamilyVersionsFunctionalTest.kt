@@ -101,7 +101,8 @@ class FamilyVersionsFunctionalTest {
         module("io.netty:netty-bom:4.2.30", "io.netty:netty-common:4.2.22", platform = true)
         fixture(
             split + "\nimplementation(platform(\"io.netty:netty-bom:4.2.30\"))",
-            "familyVersions { align.set(true); failOnViolation.set(true) }",
+            // A broad custom pattern that also matches the BOM; the built-in netty pattern leaves netty-bom out.
+            """familyVersions { align.set(true); failOnViolation.set(true); families.put("netty", "io[.]netty:netty-.+") }""",
         )
         val result = runner().build()
         assertClean(result)
@@ -133,9 +134,10 @@ class FamilyVersionsFunctionalTest {
 
     @Test
     fun `an exclusion that matches no project path is reported`() {
-        fixture(split, """familyVersions { excludeProjects("app") }""")
+        fixture(split, """familyVersions { excludeProjects("app", ":ap") }""")
         val result = runner().build()
-        assertTrue("'app' matches no project path" in result.output, result.output)
+        assertTrue("'app' matches no project path; give the full path, e.g. ':app'" in result.output, result.output)
+        assertTrue("':ap' matches no project path" in result.output && "'::ap'" !in result.output, result.output)
         assertSplit(result)
     }
 
@@ -153,11 +155,16 @@ class FamilyVersionsFunctionalTest {
         val conflict =
             "subprojects { configurations.matching { it.name == \"runtimeClasspath\" }" +
                 ".configureEach { resolutionStrategy.failOnVersionConflict() } }"
-        fixture(split + "\nimplementation(\"io.netty:netty-common:4.2.22\")", rootScript = conflict)
-        val result = runner(":check").build()
-        assertTrue("Family versions not checked on :app:runtimeClasspath" in result.output, result.output)
-        fixture(split + "\nimplementation(\"io.netty:netty-common:4.2.22\")", "familyVersions { failOnViolation.set(true) }", conflict)
-        assertEquals(TaskOutcome.FAILED, runner(":check").buildAndFail().task(":app:verifyFamilyVersions")?.outcome)
+        // Gradle 8.14 stopped throwing on a failed graph: the conflicting module becomes an unresolved dependency.
+        listOf("8.9", "8.14.4").forEach { gradle ->
+            fixture(split + "\nimplementation(\"io.netty:netty-common:4.2.22\")", rootScript = conflict)
+            val result = runner(":check", gradle = gradle).build()
+            assertTrue("Family versions not checked on :app:runtimeClasspath" in result.output, gradle + result.output)
+            assertTrue("Conflict" in result.output, gradle + result.output)
+            fixture(split + "\nimplementation(\"io.netty:netty-common:4.2.22\")", "familyVersions { failOnViolation.set(true) }", conflict)
+            val failed = runner(":check", gradle = gradle).buildAndFail()
+            assertEquals(TaskOutcome.FAILED, failed.task(":app:verifyFamilyVersions")?.outcome, gradle)
+        }
     }
 
     @Test
@@ -232,14 +239,16 @@ class FamilyVersionsFunctionalTest {
         expected.forEach { assertTrue(it in result.output, result.output) }
     }
 
-    private fun runner(vararg tasks: String = arrayOf(":check", ":app:showRuntime")) =
-        GradleRunner
-            .create()
-            .withProjectDir(dir)
-            .withPluginClasspath()
-            .withGradleVersion("8.9")
-            .withArguments(*tasks, "--offline", "--configuration-cache", "--stacktrace")
-            .forwardOutput()
+    private fun runner(
+        vararg tasks: String = arrayOf(":check", ":app:showRuntime"),
+        gradle: String = "8.9",
+    ) = GradleRunner
+        .create()
+        .withProjectDir(dir)
+        .withPluginClasspath()
+        .withGradleVersion(gradle)
+        .withArguments(*tasks, "--offline", "--configuration-cache", "--stacktrace")
+        .forwardOutput()
 
     private fun fixture(
         dependencies: String,

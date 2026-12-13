@@ -3,7 +3,9 @@ package org.octopusden.octopus.quality.internal
 import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ModuleComponentSelector
 import org.gradle.api.artifacts.result.ResolvedVariantResult
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
 import org.gradle.api.attributes.Category
 import org.octopusden.octopus.quality.OctopusQualityExtension
 
@@ -42,9 +44,8 @@ internal object FamilyVersionGate {
             validateFamilies(families)
             val excluded = options.excludedProjects.get()
             (excluded - gates.keys.map { it.path }.toSet()).forEach {
-                root.logger.warn(
-                    "octopusQuality.familyVersions.excludeProjects: '$it' matches no project path; give the full path, e.g. ':$it'",
-                )
+                val hint = if (it.startsWith(":")) "" else "; give the full path, e.g. ':$it'"
+                root.logger.warn("octopusQuality.familyVersions.excludeProjects: '$it' matches no project path$hint")
             }
             val aligned = options.align.get() && families.isNotEmpty()
             gates.forEach { (project, gate) ->
@@ -76,19 +77,32 @@ internal object FamilyVersionGate {
         val configuration = project.configurations.findByName(name) ?: return emptyList()
         if (!configuration.isCanBeResolved) return emptyList()
         val path = project.absoluteProjectPath(name)
+        val result = configuration.incoming.resolutionResult
         // Gradle snapshots the provider's string values for the configuration cache.
-        val modules =
+        // A report-only gate must not turn a green check red; failOnViolation makes these failures.
+        // Up to Gradle 8.13 a failed graph throws; from 8.14 on its modules come back unresolved.
+        val (modules, unresolved) =
             try {
-                configuration.incoming.resolutionResult.allComponents
+                result.allComponents
                     .filter { it.variants.none(::isPlatform) }
                     .mapNotNull { it.id as? ModuleComponentIdentifier }
-                    .associate { "${it.group}:${it.module}" to it.version }
+                    .associate { "${it.group}:${it.module}" to it.version } to
+                    result.allDependencies.filterIsInstance<UnresolvedDependencyResult>()
             } catch (e: GradleException) {
-                // A report-only gate must not turn a green check red; failOnViolation makes this a failure.
-                return listOf("Family versions not checked on $path: ${e.message}")
+                return listOf("Family versions not checked on $path: ${reason(e)}")
             }
-        return familyFindings(modules, families, path, aligned)
+        val patterns = families.values.map(::Regex)
+        val notChecked =
+            unresolved
+                .mapNotNull { dependency ->
+                    (dependency.requested as? ModuleComponentSelector)?.let { "${it.group}:${it.module}" to dependency.failure }
+                }.filter { (module, _) -> patterns.any { it.matches(module) } }
+                .distinctBy { it.first }
+                .map { (module, failure) -> "Family versions not checked on $path: $module did not resolve: ${reason(failure)}" }
+        return notChecked + familyFindings(modules, families, path, aligned)
     }
+
+    private fun reason(failure: Throwable) = generateSequence(failure) { it.cause }.mapNotNull { it.message }.distinct().joinToString(": ")
 
     private fun isPlatform(variant: ResolvedVariantResult): Boolean {
         // Resolution results carry desugared (String) attribute values, so the typed Category key does not match.

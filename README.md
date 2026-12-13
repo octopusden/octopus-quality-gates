@@ -77,8 +77,9 @@ Alignment selects 1.78.1 for both.
 By default a split logs a warning and the build stays green. The report lists each
 version with its modules and a `dependencyInsight` command for one module per version.
 Set `failOnViolation` to fail the task and `check`. The gate skips platforms (BOMs)
-and unresolved dependencies. A classpath that fails to resolve is reported as not
-checked, which is a warning unless `failOnViolation` is set.
+and unresolved dependencies outside the families. A classpath that fails to
+resolve, or a family module that does not resolve, is reported as not checked,
+which is a warning unless `failOnViolation` is set.
 
 ### Shared family rules
 
@@ -119,9 +120,10 @@ Limits:
   ignores it, and the gate reports the splits it would have prevented. With the
   default `PREFER_PROJECT`, enabling alignment makes Gradle ignore the component rules
   declared in settings. `FAIL_ON_PROJECT_RULES` fails the build.
-- A family member that is published only with Gradle Module Metadata as a platform,
-  and is not named `*-bom`, is put on the virtual platform. Leave such a module out
-  of a custom family pattern.
+- Only BOMs named `*-bom` stay off the virtual platform. A BOM with another name
+  that matches a custom family pattern (`spring-boot-dependencies`,
+  `software.amazon.awssdk:bom`) is put on it, and its own version can pull some
+  members up. Leave such a module out of the pattern.
 - Apply the plugin in the root project. Applied again in a subproject, it leaves the
   family settings to the root.
 

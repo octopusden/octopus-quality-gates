@@ -78,10 +78,12 @@ internal fun familyFindings(
                 appendLine("    ./gradlew $task --configuration $configuration --dependency ${sorted.first()}")
             }
             if (aligned) {
-                append("  Alignment is on, yet the versions differ: a module is missing at the newer version (it keeps its own), ")
-                append("or the rule did not apply to this project (a settings rulesMode other than PREFER_PROJECT). ")
-                append("A force, a strictly (or !! in a version catalog) or an enforcedPlatform pin does not split an aligned family: ")
-                append("it pulls the whole family down to the pinned version.")
+                append("  Alignment is on, yet the versions differ: a module is missing at the selected version and keeps its own ")
+                append("(for example, a pin older than that module's first release), or the rule did not apply to this project ")
+                append("(a settings rulesMode other than PREFER_PROJECT, ")
+                append("or the configuration was resolved before the rule was registered). ")
+                append("Otherwise a force, a strictly (or !! in a version catalog) or an enforcedPlatform pin does not split an aligned ")
+                append("family: it pulls the whole family down to the pinned version.")
             } else {
                 append("  Enable octopusQuality { familyVersions { align.set(true) } }. ")
                 if (bom == null) {
