@@ -81,10 +81,13 @@ A classpath with a dependency that does not resolve (a missing module, a version
 conflict under `failOnVersionConflict()`) is reported as not checked, with the
 cause; that is a warning unless `failOnViolation` is set. A project with no Kotlin,
 Java or Groovy sources (as the language detector finds them: `.kt` under `src/*/kotlin`,
-`.java` or `.kt` under `src/*/java`, `.groovy` or `.java` under `src/*/groovy`),
-such as a root that applies `java` only to share conventions and declares no
-repositories, is exempt: its unresolved classpath is logged at info level and not
-reported.
+`.java` or `.kt` under `src/*/java`, `.groovy` or `.java` under `src/*/groovy`)
+and no repositories declared in the project, such as a root that applies `java`
+only to share conventions, is exempt: its unresolved classpath is logged at info
+level and not reported. A sourceless project that declares a repository (a
+packaging module, or one with only Scala or generated sources) is reported as any
+other. Repositories declared only in settings (`dependencyResolutionManagement`)
+leave the project's own list empty, so a sourceless project there is exempt too.
 
 ### Turning it off
 

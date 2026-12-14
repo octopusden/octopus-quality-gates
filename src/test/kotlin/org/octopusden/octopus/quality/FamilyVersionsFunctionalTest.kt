@@ -227,25 +227,31 @@ class FamilyVersionsFunctionalTest {
     fun `a sourceless project that cannot resolve its classpath is not reported`() {
         // A root that applies a JVM plugin, has no sources and declares no repositories.
         val root = "apply(plugin = \"java\")\ndependencies { \"runtimeOnly\"(\"io.netty:netty-common:4.2.22\") }"
-        val conflict =
-            "subprojects { configurations.matching { it.name == \"runtimeClasspath\" }" +
-                ".configureEach { resolutionStrategy.failOnVersionConflict() } }"
-        // 8.9 throws on the conflict in :app; 8.14 returns it unresolved. :root is unresolved on both.
         listOf("8.9", "8.14.4").forEach { gradle ->
-            fixture(
-                "implementation(\"example.lib:client:1\")\nimplementation(\"io.netty:netty-common:4.2.22\")",
-                "familyVersions { failOnViolation.set(true) }",
-                "$root\n$conflict",
-            )
+            fixture("implementation(\"example.lib:client:1\")", "familyVersions { failOnViolation.set(true) }", root)
             val result = runner(":verifyFamilyVersions", "--info", gradle = gradle).build()
             assertEquals(TaskOutcome.SUCCESS, result.task(":verifyFamilyVersions")?.outcome, gradle + result.output)
             assertEquals(TaskOutcome.SUCCESS, result.task(":app:verifyFamilyVersions")?.outcome, gradle + result.output)
-            // Only the info line names the skipped classpaths, with the reason.
+            // Only the info line names the skipped classpath, with the reason.
             val lines = result.output.lines().filter { "not checked" in it }
-            listOf(":runtimeClasspath", ":app:runtimeClasspath").forEach { path ->
-                assertTrue(lines.any { "not checked on $path:" in it }, gradle + result.output)
-            }
-            assertTrue(lines.all { "has no JVM sources" in it }, gradle + result.output)
+            assertTrue(lines.any { "not checked on :runtimeClasspath:" in it }, gradle + result.output)
+            assertTrue(lines.all { "has no JVM sources and no repositories" in it }, gradle + result.output)
+        }
+    }
+
+    @Test
+    fun `a sourceless project with a repository still reports an unresolved classpath`() {
+        // A packaging module: no sources of its own, yet it declares a repository and ships a runtime classpath.
+        listOf("8.9", "8.14.4").forEach { gradle ->
+            dir.resolve("empty-repo").mkdirs()
+            fixture("runtimeOnly(\"example.lib:missing:9\")", "familyVersions { failOnViolation.set(true) }")
+            dir.resolve("app/build.gradle.kts").appendText("\nrepositories { maven { url = uri(\"../empty-repo\") } }\n")
+            val failed = runner(":app:verifyFamilyVersions", gradle = gradle).buildAndFail()
+            assertEquals(TaskOutcome.FAILED, failed.task(":app:verifyFamilyVersions")?.outcome, gradle + failed.output)
+            assertTrue(
+                "Family versions not checked on :app:runtimeClasspath: example.lib:missing did not resolve" in failed.output,
+                gradle + failed.output,
+            )
         }
     }
 

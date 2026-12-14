@@ -143,8 +143,9 @@ internal object FamilyVersionGate {
     }
 
     /**
-     * A project without JVM sources (a root that applies `java` only to share conventions, often with no
-     * repositories of its own) has no classpath worth checking: its failure is logged at info, not reported.
+     * A project with no JVM sources and no repositories of its own (a root that applies `java` only to share
+     * conventions) has no classpath worth checking: its failure is logged at info, not reported. A sourceless
+     * project that declares a repository (a packaging module) still ships a classpath and is reported.
      */
     private fun notChecked(
         project: Project,
@@ -152,8 +153,11 @@ internal object FamilyVersionGate {
     ): List<String> {
         // "Sources" as LanguageDetector defines them: files under src/<sourceSet>/{kotlin,java,groovy}.
         // A module with only generated sources (e.g. under build/) counts as sourceless.
-        if (messages.isEmpty() || LanguageDetector.hasAnySource(project)) return messages
-        messages.forEach { project.logger.info("${project.displayName} has no JVM sources, so this is not reported: $it") }
+        // Repositories declared only in settings leave project.repositories empty, so such a project is skipped too.
+        if (messages.isEmpty() || LanguageDetector.hasAnySource(project) || project.repositories.isNotEmpty()) return messages
+        messages.forEach {
+            project.logger.info("${project.displayName} has no JVM sources and no repositories, so this is not reported: $it")
+        }
         return emptyList()
     }
 
