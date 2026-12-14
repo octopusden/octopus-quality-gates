@@ -242,10 +242,9 @@ class FamilyVersionsFunctionalTest {
     @Test
     fun `a sourceless project with a repository still reports an unresolved classpath`() {
         // A packaging module: no sources of its own, yet it declares a repository and ships a runtime classpath.
+        // fixture() declares the ../repo repository in :app, which lacks the module.
         listOf("8.9", "8.14.4").forEach { gradle ->
-            dir.resolve("empty-repo").mkdirs()
             fixture("runtimeOnly(\"example.lib:missing:9\")", "familyVersions { failOnViolation.set(true) }")
-            dir.resolve("app/build.gradle.kts").appendText("\nrepositories { maven { url = uri(\"../empty-repo\") } }\n")
             val failed = runner(":app:verifyFamilyVersions", gradle = gradle).buildAndFail()
             assertEquals(TaskOutcome.FAILED, failed.task(":app:verifyFamilyVersions")?.outcome, gradle + failed.output)
             assertTrue(
@@ -253,6 +252,38 @@ class FamilyVersionsFunctionalTest {
                 gradle + failed.output,
             )
         }
+    }
+
+    @Test
+    fun `a sourceless project with a repository fails on a conflict up to Gradle 8_13`() {
+        // Up to 8.13 a conflict throws: this reaches the not-checked filter through the exception path.
+        val conflict =
+            "subprojects { configurations.matching { it.name == \"runtimeClasspath\" }" +
+                ".configureEach { resolutionStrategy.failOnVersionConflict() } }"
+        fixture(split + "\nimplementation(\"io.netty:netty-common:4.2.22\")", "familyVersions { failOnViolation.set(true) }", conflict)
+        val failed = runner(":app:verifyFamilyVersions", gradle = "8.9").buildAndFail()
+        assertEquals(TaskOutcome.FAILED, failed.task(":app:verifyFamilyVersions")?.outcome, failed.output)
+        assertTrue(
+            "Family versions not checked on :app:runtimeClasspath: Could not resolve all dependencies" in failed.output,
+            failed.output,
+        )
+    }
+
+    @Test
+    fun `a sourceless project with repositories only in settings is skipped on a conflict up to Gradle 8_13`() {
+        // Settings-level repositories leave project.repositories empty, so the exception path is filtered out.
+        val conflict =
+            "subprojects { configurations.matching { it.name == \"runtimeClasspath\" }" +
+                ".configureEach { resolutionStrategy.failOnVersionConflict() } }"
+        fixture(split + "\nimplementation(\"io.netty:netty-common:4.2.22\")", "familyVersions { failOnViolation.set(true) }", conflict)
+        val app = dir.resolve("app/build.gradle.kts")
+        app.writeText(app.readText().replace("repositories { maven { url = uri(\"../repo\") } }", ""))
+        dir.resolve("settings.gradle.kts").appendText("dependencyResolutionManagement { repositories { maven { url = uri(\"repo\") } } }\n")
+        val result = runner(":app:verifyFamilyVersions", "--info", gradle = "8.9").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":app:verifyFamilyVersions")?.outcome, result.output)
+        val lines = result.output.lines().filter { "not checked" in it }
+        assertTrue(lines.any { "not checked on :app:runtimeClasspath:" in it }, result.output)
+        assertTrue(lines.all { "has no JVM sources and no repositories" in it }, result.output)
     }
 
     @Test
