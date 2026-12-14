@@ -11,6 +11,8 @@ import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.util.jar.JarOutputStream
 
+private const val ENABLED = "octopusQuality.familyVersions.enabled"
+
 class FamilyVersionsFunctionalTest {
     @TempDir
     lateinit var dir: File
@@ -148,6 +150,140 @@ class FamilyVersionsFunctionalTest {
         assertEquals(TaskOutcome.SKIPPED, result.task(":app:verifyFamilyVersions")?.outcome, result.output)
         assertFalse("Mixed versions" in result.output, result.output)
         assertTrue("netty-common-4.2.21.jar" in result.output, result.output)
+        assertOffWarning(result, "in the build script")
+    }
+
+    @Test
+    fun `the property switches the gate and alignment off with one warning`() {
+        fixture(split, "familyVersions { align.set(true); failOnViolation.set(true) }")
+        val result = runner(":check", ":app:showRuntime", "-P$ENABLED=false").build()
+        assertEquals(TaskOutcome.SKIPPED, result.task(":app:verifyFamilyVersions")?.outcome, result.output)
+        assertEquals(TaskOutcome.SKIPPED, result.task(":verifyFamilyVersions")?.outcome, result.output)
+        assertFalse("Mixed versions" in result.output, result.output)
+        assertTrue("netty-common-4.2.21.jar" in result.output, result.output)
+        assertOffWarning(result, "by Gradle property $ENABLED=false (-P, gradle.properties or ORG_GRADLE_PROJECT_)")
+    }
+
+    @Test
+    fun `the off warning is logged again when the configuration cache is reused`() {
+        fixture(split)
+        dir.resolve("gradle.properties").writeText("$ENABLED=false\n")
+        assertOffWarning(runner().build(), "by Gradle property $ENABLED=false")
+        val again = runner().build()
+        assertTrue("Reusing configuration cache" in again.output, again.output)
+        assertEquals(TaskOutcome.SKIPPED, again.task(":verifyFamilyVersions")?.outcome, again.output)
+        assertEquals(TaskOutcome.SKIPPED, again.task(":app:verifyFamilyVersions")?.outcome, again.output)
+        assertOffWarning(again, "by Gradle property $ENABLED=false")
+    }
+
+    @Test
+    fun `a root with only the plugin warns once per build from the first skipped gate`() {
+        // As in the README: the root applies no base plugin, so it has no check task and no root gate runs.
+        fixture(split, rootPlugins = "")
+        dir.resolve("gradle.properties").writeText("$ENABLED=false\n")
+        val first = runner("check", "-x", "test").build()
+        assertEquals(TaskOutcome.SKIPPED, first.task(":app:verifyFamilyVersions")?.outcome, first.output)
+        assertOffWarning(first, "by Gradle property $ENABLED=false")
+        val again = runner("check", "-x", "test").build()
+        assertTrue("Reusing configuration cache" in again.output, again.output)
+        assertOffWarning(again, "by Gradle property $ENABLED=false")
+        assertOffWarning(runner(":app:check", "-x", "test").build(), "by Gradle property $ENABLED=false")
+    }
+
+    @Test
+    fun `with the property false the warning names both possible sources`() {
+        fixture(split, "familyVersions { enabled.set(false) }")
+        assertOffWarning(
+            runner(":check", "-P$ENABLED=false").build(),
+            "in the build script (familyVersions.enabled) or by Gradle property $ENABLED=false " +
+                "(-P, gradle.properties or ORG_GRADLE_PROJECT_)",
+        )
+    }
+
+    @Test
+    fun `a script that reads enabled before switching it off is not blamed on a true property`() {
+        fixture(split, "familyVersions { if (enabled.get()) enabled.set(false) }")
+        val result = runner(":check", "-P$ENABLED=true").build()
+        assertOffWarning(result, "in the build script (familyVersions.enabled)")
+        assertFalse("by Gradle property" in result.output, result.output)
+    }
+
+    @Test
+    fun `an explicit DSL value wins over the property`() {
+        fixture(split, "familyVersions { enabled.set(true) }")
+        val result = runner(":check", ":app:showRuntime", "-P$ENABLED=false").build()
+        assertSplit(result)
+        assertFalse("are disabled" in result.output, result.output)
+    }
+
+    @Test
+    fun `an invalid property value fails configuration naming the property`() {
+        fixture(split)
+        val result = runner(":check", "-P$ENABLED=flase").buildAndFail()
+        assertTrue("$ENABLED" in result.output && "'flase'" in result.output, result.output)
+    }
+
+    @Test
+    fun `a sourceless project that cannot resolve its classpath is not reported`() {
+        // A root that applies a JVM plugin, has no sources and declares no repositories.
+        val root = "apply(plugin = \"java\")\ndependencies { \"runtimeOnly\"(\"io.netty:netty-common:4.2.22\") }"
+        listOf("8.9", "8.14.4").forEach { gradle ->
+            fixture("implementation(\"example.lib:client:1\")", "familyVersions { failOnViolation.set(true) }", root)
+            val result = runner(":verifyFamilyVersions", "--info", gradle = gradle).build()
+            assertEquals(TaskOutcome.SUCCESS, result.task(":verifyFamilyVersions")?.outcome, gradle + result.output)
+            assertEquals(TaskOutcome.SUCCESS, result.task(":app:verifyFamilyVersions")?.outcome, gradle + result.output)
+            // Only the info line names the skipped classpath, with the reason.
+            val lines = result.output.lines().filter { "not checked" in it }
+            assertTrue(lines.any { "not checked on :runtimeClasspath:" in it }, gradle + result.output)
+            assertTrue(lines.all { "has no JVM sources and no repositories" in it }, gradle + result.output)
+        }
+    }
+
+    @Test
+    fun `a sourceless project with a repository still reports an unresolved classpath`() {
+        // A packaging module: no sources of its own, yet it declares a repository and ships a runtime classpath.
+        // fixture() declares the ../repo repository in :app, which lacks the module.
+        listOf("8.9", "8.14.4").forEach { gradle ->
+            fixture("runtimeOnly(\"example.lib:missing:9\")", "familyVersions { failOnViolation.set(true) }")
+            val failed = runner(":app:verifyFamilyVersions", gradle = gradle).buildAndFail()
+            assertEquals(TaskOutcome.FAILED, failed.task(":app:verifyFamilyVersions")?.outcome, gradle + failed.output)
+            assertTrue(
+                "Family versions not checked on :app:runtimeClasspath: example.lib:missing did not resolve" in failed.output,
+                gradle + failed.output,
+            )
+        }
+    }
+
+    @Test
+    fun `a sourceless project with a repository fails on a conflict up to Gradle 8_13`() {
+        // Up to 8.13 a conflict throws: this reaches the not-checked filter through the exception path.
+        val conflict =
+            "subprojects { configurations.matching { it.name == \"runtimeClasspath\" }" +
+                ".configureEach { resolutionStrategy.failOnVersionConflict() } }"
+        fixture(split + "\nimplementation(\"io.netty:netty-common:4.2.22\")", "familyVersions { failOnViolation.set(true) }", conflict)
+        val failed = runner(":app:verifyFamilyVersions", gradle = "8.9").buildAndFail()
+        assertEquals(TaskOutcome.FAILED, failed.task(":app:verifyFamilyVersions")?.outcome, failed.output)
+        assertTrue(
+            "Family versions not checked on :app:runtimeClasspath: Could not resolve all dependencies" in failed.output,
+            failed.output,
+        )
+    }
+
+    @Test
+    fun `a sourceless project with repositories only in settings is skipped on a conflict up to Gradle 8_13`() {
+        // Settings-level repositories leave project.repositories empty, so the exception path is filtered out.
+        val conflict =
+            "subprojects { configurations.matching { it.name == \"runtimeClasspath\" }" +
+                ".configureEach { resolutionStrategy.failOnVersionConflict() } }"
+        fixture(split + "\nimplementation(\"io.netty:netty-common:4.2.22\")", "familyVersions { failOnViolation.set(true) }", conflict)
+        val app = dir.resolve("app/build.gradle.kts")
+        app.writeText(app.readText().replace("repositories { maven { url = uri(\"../repo\") } }", ""))
+        dir.resolve("settings.gradle.kts").appendText("dependencyResolutionManagement { repositories { maven { url = uri(\"repo\") } } }\n")
+        val result = runner(":app:verifyFamilyVersions", "--info", gradle = "8.9").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":app:verifyFamilyVersions")?.outcome, result.output)
+        val lines = result.output.lines().filter { "not checked" in it }
+        assertTrue(lines.any { "not checked on :app:runtimeClasspath:" in it }, result.output)
+        assertTrue(lines.all { "has no JVM sources and no repositories" in it }, result.output)
     }
 
     @Test
@@ -157,11 +293,16 @@ class FamilyVersionsFunctionalTest {
                 ".configureEach { resolutionStrategy.failOnVersionConflict() } }"
         // Gradle 8.14 stopped throwing on a failed graph: the conflicting module becomes an unresolved dependency.
         listOf("8.9", "8.14.4").forEach { gradle ->
-            fixture(split + "\nimplementation(\"io.netty:netty-common:4.2.22\")", rootScript = conflict)
+            fixture(split + "\nimplementation(\"io.netty:netty-common:4.2.22\")", rootScript = conflict, appSource = true)
             val result = runner(":check", gradle = gradle).build()
             assertTrue("Family versions not checked on :app:runtimeClasspath" in result.output, gradle + result.output)
             assertTrue("Conflict" in result.output, gradle + result.output)
-            fixture(split + "\nimplementation(\"io.netty:netty-common:4.2.22\")", "familyVersions { failOnViolation.set(true) }", conflict)
+            fixture(
+                split + "\nimplementation(\"io.netty:netty-common:4.2.22\")",
+                "familyVersions { failOnViolation.set(true) }",
+                conflict,
+                appSource = true,
+            )
             val failed = runner(":check", gradle = gradle).buildAndFail()
             assertEquals(TaskOutcome.FAILED, failed.task(":app:verifyFamilyVersions")?.outcome, gradle)
         }
@@ -169,7 +310,7 @@ class FamilyVersionsFunctionalTest {
 
     @Test
     fun `an unresolved module outside the families leaves the classpath not checked`() {
-        fixture("runtimeOnly(\"example.lib:missing:9\")")
+        fixture("runtimeOnly(\"example.lib:missing:9\")", appSource = true)
         val result = runner(":app:verifyFamilyVersions").build()
         assertTrue("not checked on :app:runtimeClasspath: example.lib:missing did not resolve" in result.output, result.output)
     }
@@ -181,7 +322,12 @@ class FamilyVersionsFunctionalTest {
         val conflict =
             "subprojects { configurations.matching { it.name == \"runtimeClasspath\" }" +
                 ".configureEach { resolutionStrategy.failOnVersionConflict() } }"
-        fixture(split + "\nimplementation(\"example.lib:client:2\")", "familyVersions { failOnViolation.set(true) }", conflict)
+        fixture(
+            split + "\nimplementation(\"example.lib:client:2\")",
+            "familyVersions { failOnViolation.set(true) }",
+            conflict,
+            appSource = true,
+        )
         val failed = runner(":app:verifyFamilyVersions", gradle = "8.14.4").buildAndFail()
         assertTrue("example.lib:client did not resolve" in failed.output, failed.output)
     }
@@ -236,6 +382,22 @@ class FamilyVersionsFunctionalTest {
         assertSplit(runner().build(), "testRuntimeClasspath")
     }
 
+    private fun assertOffWarning(
+        result: BuildResult,
+        how: String,
+    ) {
+        val warning = "Family version check and alignment are disabled"
+        assertEquals(1, result.output.split(warning).size - 1, result.output)
+        assertTrue(
+            how in
+                result.output
+                    .substringAfter(warning)
+                    .lineSequence()
+                    .first(),
+            result.output,
+        )
+    }
+
     private fun assertClean(result: BuildResult) {
         assertEquals(TaskOutcome.SUCCESS, result.task(":app:verifyFamilyVersions")?.outcome, result.output)
         assertFalse("Mixed versions" in result.output, result.output)
@@ -278,7 +440,12 @@ class FamilyVersionsFunctionalTest {
         options: String = "",
         rootScript: String = "",
         appPlugins: String = "java",
+        appSource: Boolean = false,
+        rootPlugins: String = "base",
     ) {
+        if (appSource) {
+            dir.resolve("app/src/main/java/App.java").apply { parentFile.mkdirs() }.writeText("class App {}")
+        }
         module("io.netty:netty-codec-http:4.2.22")
         module("io.netty:netty-common:4.2.21")
         module("io.netty:netty-common:4.2.22")
@@ -288,7 +455,7 @@ class FamilyVersionsFunctionalTest {
         dir.resolve("build.gradle.kts").writeText(
             """
             plugins {
-                base
+                $rootPlugins
                 id("org.octopusden.octopus-quality")
             }
             octopusQuality {

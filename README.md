@@ -39,8 +39,8 @@ module that does not exist at that version keeps its own. BOMs (modules named
 `*-bom`) that match a family pattern stay off the platform.
 
 Configure the root build script as follows. `align`, `failOnViolation` and
-`includeTests` default to `false`; `enabled.set(false)` switches the gate and the
-alignment off.
+`includeTests` default to `false`; `enabled` defaults to `true` (see
+[Turning it off](#turning-it-off)).
 
 ```kotlin
 octopusQuality {
@@ -79,7 +79,66 @@ version with its modules and a `dependencyInsight` command for one module per ve
 Set `failOnViolation` to fail the task and `check`. The gate skips platforms (BOMs).
 A classpath with a dependency that does not resolve (a missing module, a version
 conflict under `failOnVersionConflict()`) is reported as not checked, with the
-cause; that is a warning unless `failOnViolation` is set.
+cause; that is a warning unless `failOnViolation` is set. A project with no Kotlin,
+Java or Groovy sources (as the language detector finds them: `.kt` under `src/*/kotlin`,
+`.java` or `.kt` under `src/*/java`, `.groovy` or `.java` under `src/*/groovy`)
+and no repositories declared in the project, such as a root that applies `java`
+only to share conventions, is exempt: its unresolved classpath is logged at info
+level and not reported. A sourceless project that declares a repository (a
+packaging module, or one with only Scala or generated sources) is reported as any
+other. Repositories declared only in settings (`dependencyResolutionManagement`)
+leave the project's own list empty, so a sourceless project there is exempt too.
+
+### Turning it off
+
+| Scope | Setting |
+| --- | --- |
+| Whole build, in the build script | `enabled.set(false)` |
+| Whole build, for one run (no commit) | `-PoctopusQuality.familyVersions.enabled=false` |
+| One project | `excludeProjects(":path")` |
+| One family | remove it from `families` |
+| Report without failing | `failOnViolation.set(false)` (the default) |
+| Check without changing versions | `align.set(false)` (the default) |
+
+The Gradle property (from `-P`, `gradle.properties` or `ORG_GRADLE_PROJECT_`) sets the
+default of `enabled` for the whole build; there is no per-project property. A value
+set in the build script wins over it. A property value other than `true` or `false`
+fails the build, unless the build script sets `enabled`. While the gate is off, by either route, the first
+`verifyFamilyVersions` task skipped in a build logs one warning, also on a
+configuration cache hit. With the property at `false` it reads `... disabled in the
+build script (familyVersions.enabled) or by Gradle property
+octopusQuality.familyVersions.enabled=false (-P, gradle.properties or
+ORG_GRADLE_PROJECT_)`; otherwise `... disabled in the build script
+(familyVersions.enabled)`. A build that runs no gate logs no warning: `-x verifyFamilyVersions`,
+`--dry-run`, or another `onlyIf` that skips the gate first also skips the warning.
+
+Each line below is one row of the table; use the ones you need. Kotlin DSL:
+
+```kotlin
+octopusQuality {
+    familyVersions {
+        enabled.set(false)
+        excludeProjects(":legacy")
+        families.set(families.get() - "spring")
+        failOnViolation.set(false)
+        align.set(false)
+    }
+}
+```
+
+Groovy DSL:
+
+```groovy
+octopusQuality {
+    familyVersions {
+        enabled.set(false)
+        excludeProjects(':legacy')
+        families.set(families.get().findAll { it.key != 'spring' })
+        failOnViolation.set(false)
+        align.set(false)
+    }
+}
+```
 
 ### Shared family rules
 

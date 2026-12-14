@@ -85,7 +85,7 @@ internal fun familyFindings(
                 append("Otherwise a force, a strictly (or !! in a version catalog) or an enforcedPlatform pin does not split an aligned ")
                 append("family: it pulls the whole family down to the pinned version.")
             } else {
-                append("  Enable octopusQuality { familyVersions { align.set(true) } }. ")
+                append("  Alignment is off: octopusQuality { familyVersions { align.set(true) } } selects one version per family. ")
                 if (bom == null) {
                     append("If the family publishes a BOM, use platform(...) to set a version floor.")
                 } else {
