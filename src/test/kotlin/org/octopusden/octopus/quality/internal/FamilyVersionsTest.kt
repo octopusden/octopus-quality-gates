@@ -76,7 +76,7 @@ class FamilyVersionsTest {
     fun `with alignment on the advice names the pins that defeat it`() {
         val modules = mapOf("example.lib:a" to "1", "example.lib:b" to "2")
         val report = familyFindings(modules, mapOf("custom" to """example\.lib:.*"""), ":runtimeClasspath", aligned = true).single()
-        assertFalse("align.set(true)" in report, report)
+        assertFalse("align.set(false)" in report, report)
         listOf("missing at the selected version", "first release", "rulesMode", "before the rule", "force", "strictly", "enforcedPlatform")
             .forEach { assertTrue(it in report, report) }
     }
@@ -96,10 +96,10 @@ class FamilyVersionsTest {
         assertTrue("1: example.lib:a, example.lib:b" in report)
         assertTrue("./gradlew :dependencyInsight --configuration runtimeClasspath --dependency example.lib:a" in report)
         assertEquals(2, report.lines().count { "dependencyInsight" in it })
-        // Reads right whether align was never set or switched off on purpose.
-        val hint = "Alignment is off: octopusQuality { familyVersions { align.set(true) } } selects one version per family."
+        // Alignment is on by default, so off means switched off on purpose.
+        val hint = "Alignment is off (familyVersions { align.set(false) }); on by default, it selects one version per family."
         assertTrue(hint in report, report)
         assertFalse("Enable" in report, report)
-        assertTrue(report.indexOf("align.set(true)") < report.indexOf("platform("))
+        assertTrue(report.indexOf("align.set(false)") < report.indexOf("platform("))
     }
 }

@@ -17,6 +17,10 @@ class FamilyVersionsFunctionalTest {
     @TempDir
     lateinit var dir: File
 
+    /** The pre-3.5 defaults, for tests of the report-only and unaligned paths. */
+    private val reportOnly = "familyVersions { align.set(false); failOnViolation.set(false) }"
+    private val unaligned = "familyVersions { align.set(false) }"
+
     private val split =
         """
         implementation("io.netty:netty-codec-http:4.2.22")
@@ -25,7 +29,7 @@ class FamilyVersionsFunctionalTest {
 
     @Test
     fun `check warns with selected modules and insight commands and reuses configuration cache`() {
-        fixture(split)
+        fixture(split, reportOnly)
         assertSplit(runner().build())
         val again = runner().build()
         assertTrue("Reusing configuration cache" in again.output, again.output)
@@ -35,8 +39,8 @@ class FamilyVersionsFunctionalTest {
     }
 
     @Test
-    fun `enforcement fails check on a transitive split`() {
-        fixture(split, "familyVersions { failOnViolation.set(true) }")
+    fun `enforcement, on by default, fails check on a transitive split`() {
+        fixture(split, unaligned)
         val result = runner().buildAndFail()
         assertEquals(TaskOutcome.FAILED, result.task(":app:verifyFamilyVersions")?.outcome, result.output)
         assertSplit(result)
@@ -49,13 +53,13 @@ class FamilyVersionsFunctionalTest {
     @Test
     fun `a platform aligns the selected versions`() {
         module("io.netty:netty-bom:4.2.22.1", "io.netty:netty-common:4.2.22", platform = true)
-        fixture(split + "\nimplementation(platform(\"io.netty:netty-bom:4.2.22.1\"))")
+        fixture(split + "\nimplementation(platform(\"io.netty:netty-bom:4.2.22.1\"))", unaligned)
         assertClean(runner().build())
     }
 
     @Test
-    fun `alignment upgrades the transitive dependency and survives cache reuse`() {
-        fixture(split, "familyVersions { align.set(true); failOnViolation.set(true) }")
+    fun `by default alignment upgrades the transitive dependency and survives cache reuse`() {
+        fixture(split)
         val first = runner().build()
         assertClean(first)
         assertTrue("netty-common-4.2.22.jar" in first.output, first.output)
@@ -78,13 +82,13 @@ class FamilyVersionsFunctionalTest {
 
     @Test
     fun `coverage exclusions do not switch the family gate off`() {
-        fixture(split, """excludeProjects(":app")""")
+        fixture(split, "$reportOnly\nexcludeProjects(\":app\")")
         assertSplit(runner().build())
     }
 
     @Test
     fun `tasks realized early by the root script still see the classpath`() {
-        fixture(split, "familyVersions { failOnViolation.set(true) }", "subprojects { tasks.all { } }")
+        fixture(split, unaligned, "subprojects { tasks.all { } }")
         val result = runner().buildAndFail()
         assertEquals(TaskOutcome.FAILED, result.task(":app:verifyFamilyVersions")?.outcome, result.output)
         assertSplit(result)
@@ -92,7 +96,7 @@ class FamilyVersionsFunctionalTest {
 
     @Test
     fun `the plugin applied in a subproject as well keeps one gate per project`() {
-        fixture(split, appPlugins = "java\n    id(\"org.octopusden.octopus-quality\")")
+        fixture(split, reportOnly, appPlugins = "java\n    id(\"org.octopusden.octopus-quality\")")
         assertSplit(runner().build())
     }
 
@@ -136,7 +140,7 @@ class FamilyVersionsFunctionalTest {
 
     @Test
     fun `an exclusion that matches no project path is reported`() {
-        fixture(split, """familyVersions { excludeProjects("app", ":ap") }""")
+        fixture(split, "$reportOnly\nfamilyVersions { excludeProjects(\"app\", \":ap\") }")
         val result = runner().build()
         assertTrue("'app' matches no project path; give the full path, e.g. ':app'" in result.output, result.output)
         assertTrue("':ap' matches no project path" in result.output && "'::ap'" !in result.output, result.output)
@@ -145,7 +149,7 @@ class FamilyVersionsFunctionalTest {
 
     @Test
     fun `enabled false switches the gate and alignment off`() {
-        fixture(split, "familyVersions { enabled.set(false); align.set(true) }")
+        fixture(split, "familyVersions { enabled.set(false) }")
         val result = runner().build()
         assertEquals(TaskOutcome.SKIPPED, result.task(":app:verifyFamilyVersions")?.outcome, result.output)
         assertFalse("Mixed versions" in result.output, result.output)
@@ -155,7 +159,7 @@ class FamilyVersionsFunctionalTest {
 
     @Test
     fun `the property switches the gate and alignment off with one warning`() {
-        fixture(split, "familyVersions { align.set(true); failOnViolation.set(true) }")
+        fixture(split)
         val result = runner(":check", ":app:showRuntime", "-P$ENABLED=false").build()
         assertEquals(TaskOutcome.SKIPPED, result.task(":app:verifyFamilyVersions")?.outcome, result.output)
         assertEquals(TaskOutcome.SKIPPED, result.task(":verifyFamilyVersions")?.outcome, result.output)
@@ -210,7 +214,7 @@ class FamilyVersionsFunctionalTest {
 
     @Test
     fun `an explicit DSL value wins over the property`() {
-        fixture(split, "familyVersions { enabled.set(true) }")
+        fixture(split, "$reportOnly\nfamilyVersions { enabled.set(true) }")
         val result = runner(":check", ":app:showRuntime", "-P$ENABLED=false").build()
         assertSplit(result)
         assertFalse("are disabled" in result.output, result.output)
@@ -293,7 +297,7 @@ class FamilyVersionsFunctionalTest {
                 ".configureEach { resolutionStrategy.failOnVersionConflict() } }"
         // Gradle 8.14 stopped throwing on a failed graph: the conflicting module becomes an unresolved dependency.
         listOf("8.9", "8.14.4").forEach { gradle ->
-            fixture(split + "\nimplementation(\"io.netty:netty-common:4.2.22\")", rootScript = conflict, appSource = true)
+            fixture(split + "\nimplementation(\"io.netty:netty-common:4.2.22\")", reportOnly, conflict, appSource = true)
             val result = runner(":check", gradle = gradle).build()
             assertTrue("Family versions not checked on :app:runtimeClasspath" in result.output, gradle + result.output)
             assertTrue("Conflict" in result.output, gradle + result.output)
@@ -310,7 +314,7 @@ class FamilyVersionsFunctionalTest {
 
     @Test
     fun `an unresolved module outside the families leaves the classpath not checked`() {
-        fixture("runtimeOnly(\"example.lib:missing:9\")", appSource = true)
+        fixture("runtimeOnly(\"example.lib:missing:9\")", reportOnly, appSource = true)
         val result = runner(":app:verifyFamilyVersions").build()
         assertTrue("not checked on :app:runtimeClasspath: example.lib:missing did not resolve" in result.output, result.output)
     }
@@ -376,9 +380,9 @@ class FamilyVersionsFunctionalTest {
     @Test
     fun `test runtime is a separate opt-in classpath`() {
         val dependencies = split.replace("implementation(", "testImplementation(")
-        fixture(dependencies)
+        fixture(dependencies, reportOnly)
         assertClean(runner().build())
-        fixture(dependencies, "familyVersions { includeTests.set(true) }")
+        fixture(dependencies, "$reportOnly\nfamilyVersions { includeTests.set(true) }")
         assertSplit(runner().build(), "testRuntimeClasspath")
     }
 
@@ -414,7 +418,7 @@ class FamilyVersionsFunctionalTest {
                 "4.2.22: io.netty:netty-codec-http",
                 "./gradlew :app:dependencyInsight --configuration $configuration --dependency io.netty:netty-common",
                 "./gradlew :app:dependencyInsight --configuration $configuration --dependency io.netty:netty-codec-http",
-                "align.set(true)",
+                "align.set(false)",
                 """platform("io.netty:netty-bom:<version>")""",
             )
         expected.forEach { assertTrue(it in result.output, result.output) }

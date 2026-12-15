@@ -29,7 +29,7 @@ plugins {
 
 ## Library family versions
 
-For modules released together, enable **alignment** to prevent mixed versions.
+For modules released together, **alignment** (on by default) prevents mixed versions.
 The plugin registers a cacheable [component metadata rule](https://docs.gradle.org/current/userguide/component_metadata_rules.html)
 in each included project. The rule calls `belongsTo` to put each family on a
 [virtual platform](https://docs.gradle.org/current/userguide/how_to_align_dependency_versions.html)
@@ -38,28 +38,49 @@ family in every dependency graph it resolves, transitive dependencies included. 
 module that does not exist at that version keeps its own. BOMs (modules named
 `*-bom`) that match a family pattern stay off the platform.
 
-Configure the root build script as follows. `align`, `failOnViolation` and
-`includeTests` default to `false`; `enabled` defaults to `true` (see
+Configure the root build script as follows. `enabled`, `align` and
+`failOnViolation` default to `true`; `includeTests` defaults to `false` (see
 [Turning it off](#turning-it-off)).
 
 ```kotlin
 octopusQuality {
     familyVersions {
-        align.set(true)            // One version per family in every resolved graph
-        failOnViolation.set(true)  // Fail verification if a split remains
         includeTests.set(true)     // Also verify testRuntimeClasspath separately
         excludeProjects(":legacy") // Neither aligned nor verified (by project path)
     }
 }
 ```
 
-**Check for pins before enabling alignment.** A `resolutionStrategy.force`, a
+**Check for pins when adopting the plugin or upgrading from 3.4.** A `resolutionStrategy.force`, a
 `strictly` version (`!!` in a version catalog) or an `enforcedPlatform` on one module
 pulls the whole family to that version, so an old pin can silently undo a newer
-version declared elsewhere. Review the resolved versions after enabling the rule.
+version declared elsewhere. Review the resolved versions afterwards.
 A regular [BOM import with platform](https://docs.gradle.org/current/userguide/platforms.html),
 such as `implementation(platform("io.netty:netty-bom:4.1.118.Final"))`, only sets a
 version floor: a higher request for one module can still leave the family split.
+
+### Upgrading from 3.4
+
+3.5 turns `align` and `failOnViolation` on by default. On upgrade:
+
+- Resolved versions can change: alignment applies to every configuration of an
+  included project, not only the `runtimeClasspath` the gate checks. Compare
+  `./gradlew :<project>:dependencies` for each project before and after, or at
+  least its `compileClasspath` and `runtimeClasspath`.
+- A split alignment cannot fix, or a classpath that does not resolve, now fails
+  `check`. Use `-PoctopusQuality.familyVersions.enabled=false` for one run, or the
+  settings in [Turning it off](#turning-it-off).
+- Settings `rulesMode` (see the limits below): `FAIL_ON_PROJECT_RULES` fails
+  configuration; `PREFER_SETTINGS` ignores the rule, so every split now fails
+  `check`; the default `PREFER_PROJECT` stops applying component rules declared
+  in settings. Such builds can set `align.set(false)`, or move their settings
+  rules into the projects.
+- A lockfile that records a split no longer resolves under alignment; rewrite
+  it with `--write-locks`.
+- A publication with `versionMapping { allVariants { fromResolutionResult() } }`
+  publishes the resolved, so aligned, versions.
+
+Projects that set `align` or `failOnViolation` to `true` can drop those lines.
 
 ### Verification
 
@@ -74,12 +95,12 @@ is not a split. The same tolerance hides a patch the whole family ships: `bcprov
 1.78.1 next to `bcpkix` 1.78 is not reported, although `bcpkix` 1.78.1 exists.
 Alignment selects 1.78.1 for both.
 
-By default a split logs a warning and the build stays green. The report lists each
-version with its modules and a `dependencyInsight` command for one module per version.
-Set `failOnViolation` to fail the task and `check`. The gate skips platforms (BOMs).
+By default a split fails the task and `check`; with `failOnViolation.set(false)` it only
+logs a warning. The report lists each version with its modules and a `dependencyInsight`
+command for one module per version. The gate skips platforms (BOMs).
 A classpath with a dependency that does not resolve (a missing module, a version
 conflict under `failOnVersionConflict()`) is reported as not checked, with the
-cause; that is a warning unless `failOnViolation` is set. A project with no Kotlin,
+cause; that fails too, or warns with `failOnViolation` off. A project with no Kotlin,
 Java or Groovy sources (as the language detector finds them: `.kt` under `src/*/kotlin`,
 `.java` or `.kt` under `src/*/java`, `.groovy` or `.java` under `src/*/groovy`)
 and no repositories declared in the project, such as a root that applies `java`
@@ -97,8 +118,8 @@ leave the project's own list empty, so a sourceless project there is exempt too.
 | Whole build, for one run (no commit) | `-PoctopusQuality.familyVersions.enabled=false` |
 | One project | `excludeProjects(":path")` |
 | One family | remove it from `families` |
-| Report without failing | `failOnViolation.set(false)` (the default) |
-| Check without changing versions | `align.set(false)` (the default) |
+| Report without failing | `failOnViolation.set(false)` |
+| Check without changing versions | `align.set(false)` |
 
 The Gradle property (from `-P`, `gradle.properties` or `ORG_GRADLE_PROJECT_`) sets the
 default of `enabled` for the whole build; there is no per-project property. A value
@@ -167,8 +188,9 @@ families.set(families.get() - "spring")
 
 Limits:
 
-- The rule applies only inside builds that apply this plugin and enable alignment.
-  It does not change published POMs or Gradle Module Metadata, and the gate checks
+- The rule applies only inside builds that apply this plugin with alignment on.
+  It does not change published POMs or Gradle Module Metadata (unless
+  `versionMapping` publishes resolved versions), and the gate checks
   local resolution only: consumers need their own alignment policy.
 - The rule is registered after the root build script is evaluated. A project that
   resolves dependencies before then (for example during configuration, under
@@ -176,8 +198,9 @@ Limits:
   the split.
 - The rule is a project-level component rule. With
   `dependencyResolutionManagement { rulesMode = RulesMode.PREFER_SETTINGS }` Gradle
-  ignores it, and the gate reports the splits it would have prevented. With the
-  default `PREFER_PROJECT`, enabling alignment makes Gradle ignore the component rules
+  ignores it, and the gate fails on the splits it would have prevented (or warns
+  with `failOnViolation` off). With the
+  default `PREFER_PROJECT`, alignment makes Gradle ignore the component rules
   declared in settings. `FAIL_ON_PROJECT_RULES` fails the build.
 - Only BOMs named `*-bom` stay off the virtual platform. A BOM with another name
   that matches a custom family pattern (`spring-boot-dependencies`,
