@@ -81,8 +81,8 @@ open class FamilyVersionsExtension
         providers: ProviderFactory,
     ) {
         /**
-         * Runs the family gate (report-only unless [failOnViolation]); false switches the gate and alignment off
-         * for the whole build, with one warning. Defaults to the Gradle property [ENABLED_PROPERTY]
+         * Runs the family gate (failing on a split or an unchecked classpath unless [failOnViolation] is false);
+         * false switches the gate and alignment off for the whole build, with one warning. Defaults to the Gradle property [ENABLED_PROPERTY]
          * (`-P`, `gradle.properties` or `ORG_GRADLE_PROJECT_`), else true; a value set here wins over the property.
          * The property is read, and a value other than `true` or `false` fails the build, only when the build
          * script does not set this.
@@ -97,11 +97,16 @@ open class FamilyVersionsExtension
                     }.orElse(true),
             )
 
-        /** Puts each family's modules on a virtual platform, so dependency resolution selects one version per family. */
-        val align = objects.property(Boolean::class.java).convention(false)
+        /**
+         * Puts each family's modules on a virtual platform, so dependency resolution selects one version per family:
+         * the highest any dependency asks for, unless a force, strictly or enforcedPlatform pin moves the family to
+         * the pinned version.
+         * On by default.
+         */
+        val align = objects.property(Boolean::class.java).convention(true)
 
-        /** Fails `verifyFamilyVersions` (and `check`) on a mixed family; by default it only warns. */
-        val failOnViolation = objects.property(Boolean::class.java).convention(false)
+        /** Fails `verifyFamilyVersions` (and `check`) on a mixed family. On by default; false only warns. */
+        val failOnViolation = objects.property(Boolean::class.java).convention(true)
 
         /** Also verifies `testRuntimeClasspath`, as a classpath of its own. */
         val includeTests = objects.property(Boolean::class.java).convention(false)
